@@ -18,6 +18,7 @@ import { Loader2, Upload, Inbox, Send, Trash2, Check, AlertTriangle, Merge, X, F
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
 import { usePermissions } from '@/lib/PermissionsContext'
+import { overUploadLimit, readJsonSafe } from '@/lib/upload-limit'
 import { fetchSubStandards, type AspectLabels, type FrameworkNode } from '@/lib/framework'
 import SubStandardOptions from '@/components/SubStandardOptions'
 import { academicYearOptions } from '@/lib/dates'
@@ -89,12 +90,15 @@ export default function BatchPage() {
 
   const ingest = async (files: FileList | null, intoId?: string) => {
     if (!files || !files.length) return
+    /* سقفُ المنصّة — ودونه تُردّ الدفعةُ بنصٍّ إنجليزيٍّ لا يفهمه أحد */
+    const over = overUploadLimit(Array.from(files))
+    if (over) { toast(over, 'error'); return }
     setBusy(true); setUpPct(0)
     const fd = new FormData()
     for (const f of Array.from(files)) fd.append('files', f)
     if (intoId) fd.append('batchId', intoId)
     const res = await fetch('/api/evidence/batches', { method: 'POST', body: fd })
-    const j = await res.json().catch(() => ({}))
+    const j = await readJsonSafe(res)
     setBusy(false); setUpPct(null)
     if (!res.ok) { toast(j.error || 'تعذّر الابتلاع', 'error'); return }
     toast(j.duplicates

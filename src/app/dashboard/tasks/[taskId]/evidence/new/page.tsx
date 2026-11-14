@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { overUploadLimit, readJsonSafe } from '@/lib/upload-limit'
 import { useRouter, useParams } from 'next/navigation'
 import { FileText, FolderOpen, Lock, PlayCircle, Sparkles, Loader2, X, Plus,
   ArrowRight, Paperclip, Video, Tv, Link2 } from 'lucide-react'
@@ -130,6 +131,10 @@ export default function NewEvidencePage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
     if (files.length === 0) return
+    /* سقفُ المنصّة — يُفحَص عند الاختيار لا عند الحفظ، فالخبرُ المبكّر أنفع */
+    const prior = attachments.filter(a => a.file).map(a => a.file as File)
+    const over  = overUploadLimit([...prior, ...files])
+    if (over) { setError(over); e.target.value = ''; return }
     const newOnes: Attachment[] = files.map(f => ({
       kind:    'file',
       title:   f.name,
@@ -238,7 +243,7 @@ export default function NewEvidencePage() {
       fd.append('videos', JSON.stringify(vids))
 
       const res  = await fetch('/api/evidence/task', { method: 'POST', body: fd })
-      const data = await res.json().catch(() => ({}))
+      const data = await readJsonSafe(res)
       if (!res.ok) throw new Error(data.error || 'تعذّر حفظ الدليل')
 
       router.push(`/dashboard/tasks/${taskId}`)

@@ -5,6 +5,7 @@ import { CalendarDays, Plus, Trash2, Pencil, X, Save, FileSpreadsheet, Sparkles,
 import { toast } from '@/components/Toast'
 import { KIND_LABEL, KIND_COLOR, type CalendarEvent } from '@/lib/calendar'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { overUploadLimit, readJsonSafe } from '@/lib/upload-limit'
 
 const KINDS = ['holiday', 'break', 'national', 'eid', 'exam', 'other'] as const
 const WEEK_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
@@ -217,6 +218,9 @@ export default function CalendarManager() {
 
   /* ════ استيراد بالذكاء الاصطناعي (صورة) ════ */
   const handleAIFile = async (file: File) => {
+    /* سقفُ المنصّة — ودونه تُردّ الصورةُ بنصٍّ إنجليزيٍّ خام */
+    const over = overUploadLimit([file])
+    if (over) { toast(over, 'error'); return }
     setAiLoading(true)
     setImportMode('ai')
     setImportEvents([])
@@ -224,7 +228,7 @@ export default function CalendarManager() {
       const fd = new FormData()
       fd.append('file', file)
       const res = await fetch('/api/calendar/ai-import', { method: 'POST', body: fd })
-      const j   = await res.json().catch(() => ({}))
+      const j   = await readJsonSafe(res)
       if (!res.ok) {
         toast(j.error || 'تعذّر التحليل', 'error')
         setImportMode(null); setAiLoading(false); return

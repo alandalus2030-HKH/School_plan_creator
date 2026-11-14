@@ -28,6 +28,7 @@ import { createClient } from '@/lib/supabase/client'
 import { fetchFrameworkLevel, type FrameworkNode } from '@/lib/framework'
 import { currentAcademicYear, todayInput, academicYearOptions, inTransitionWindow } from '@/lib/dates'
 import { sha256 } from '@/lib/hash'
+import { overUploadLimit, readJsonSafe } from '@/lib/upload-limit'
 
 type Picked = { file: File; hash: string | null }
 type Dup    = { hash: string; fileName: string; evidenceId: string; name: string; code: string | null; status: string }
@@ -160,6 +161,9 @@ function NewDirectEvidenceInner() {
     const files = Array.from(e.target.files || [])
     e.target.value = ''
     if (!files.length) return
+    /* سقفُ المنصّة يُفحَص **قبل** البصمة — فلا تُحسب بصمةُ ملفٍّ سيُردّ على الباب */
+    const over = overUploadLimit([...picked.map(p => p.file), ...files])
+    if (over) { setError(over); return }
     setHashing(true); setError('')
 
     const added: Picked[] = []
@@ -219,7 +223,7 @@ function NewDirectEvidenceInner() {
 
     try {
       const res  = await fetch('/api/evidence/direct', { method: 'POST', body: fd })
-      const data = await res.json()
+      const data = await readJsonSafe(res)
       if (!res.ok) throw new Error(data.error || 'تعذّر الحفظ')
       router.push((requestId || cycleReq) ? '/dashboard/evidence/requested' : '/dashboard/evidence')
     } catch (err: any) {

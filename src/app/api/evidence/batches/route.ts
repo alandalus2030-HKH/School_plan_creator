@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { requireAuth } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { recordAudit } from '@/lib/audit'
+import { MAX_UPLOAD, mb } from '@/lib/upload-limit'
 
 /**
  * الرفع الجماعي — الابتلاع وورقة التهيئة (الوثيقة 3.6.1)
@@ -22,8 +23,11 @@ import { recordAudit } from '@/lib/audit'
 
 const BUCKET    = 'evidence'
 const MAX_FILES = 200           // «مئتا ملفّ دفعةً واحدة» (3.6)
-const MAX_FILE  = 25 * 1024 * 1024
-const MAX_TOTAL = 150 * 1024 * 1024
+/* السقفُ من المنصّة لا منّا — `@/lib/upload-limit`.
+   ⚠ و«مئتا ملفّ دفعةً واحدة» (الوثيقة 3.6) لا تتحقّق تحته: تُرفع على
+   دفعاتٍ حتى يُبنى الرفعُ المباشر إلى التخزين. */
+const MAX_FILE  = MAX_UPLOAD
+const MAX_TOTAL = MAX_UPLOAD
 
 /** «الصيغ المقبولة هي المعمول بها اليوم في أدلة المهامّ» (3.6.1) */
 const OK_TYPE = (t: string) =>
@@ -143,12 +147,12 @@ export async function POST(req: NextRequest) {
   }
   let total = 0
   for (const f of files) {
-    if (f.size > MAX_FILE) return NextResponse.json({ error: `«${f.name}» يتجاوز 25 ميغابايت` }, { status: 400 })
+    if (f.size > MAX_FILE) return NextResponse.json({ error: `«${f.name}» حجمه ${mb(f.size)} ميغابايت — والحدّ ${mb(MAX_FILE)}` }, { status: 400 })
     if (!OK_TYPE(f.type))   return NextResponse.json({ error: `صيغة «${f.name}» غير مدعومة` }, { status: 400 })
     total += f.size
   }
   if (total > MAX_TOTAL) {
-    return NextResponse.json({ error: 'إجمالي الحجم يتجاوز 150 ميغابايت — ارفعها على دفعات' }, { status: 400 })
+    return NextResponse.json({ error: `إجمالي الدفعة ${mb(total)} ميغابايت — والحدّ ${mb(MAX_TOTAL)} في المرّة الواحدة، فقسّمها` }, { status: 400 })
   }
 
   /* ── مساحةُ الباقة تُفحص **قبل** الرفع لا بعده (16 · م1‑11ب) ──

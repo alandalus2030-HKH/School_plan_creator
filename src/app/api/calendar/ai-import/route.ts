@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/supabase/server'
 import { GROQ_MODEL_VISION } from '@/lib/ai/groq'
 import { parseAiArray } from '@/lib/ai/json'
+import { MAX_UPLOAD, mb } from '@/lib/upload-limit'
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']
-const MAX_SIZE_MB = 10
+/* السقفُ من المنصّة لا منّا — `@/lib/upload-limit` */
 
 const PROMPT = `أنت نظام استخراج بيانات متخصص في التقاويم الدراسية القطرية.
 استخرج جميع الفترات والأحداث من هذه الصورة (عطلات، إجازات، اختبارات، أيام وطنية، أعياد، بدء/نهاية دوام).
@@ -51,8 +52,8 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-    return NextResponse.json({ error: `حجم الملف يتجاوز ${MAX_SIZE_MB} ميغابايت` }, { status: 413 })
+  if (file.size > MAX_UPLOAD) {
+    return NextResponse.json({ error: `حجم الصورة ${mb(file.size)} ميغابايت — والحدّ ${mb(MAX_UPLOAD)}` }, { status: 413 })
   }
 
   const bytes = await file.arrayBuffer()

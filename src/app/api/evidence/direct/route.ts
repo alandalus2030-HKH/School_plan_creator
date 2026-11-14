@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 import { requireAuth } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { MAX_UPLOAD, mb } from '@/lib/upload-limit'
 
 /**
  * القناة المباشرة — رفع دليل إلى مخزن الاعتماد بلا مهمّة ولا خطة.
@@ -24,8 +25,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
  */
 
 const BUCKET = 'evidence'
-const MAX_FILE  = 25 * 1024 * 1024        // 25MB للملفّ الواحد
-const MAX_TOTAL = 60 * 1024 * 1024        // 60MB للطلب الواحد
+/* السقفُ من المنصّة لا منّا: 4.5 ميغابايت لجسم الطلب، فما فوقه يُردّ
+   قبل الوصول إلى هنا. والتفصيل في `@/lib/upload-limit`. */
+const MAX_FILE  = MAX_UPLOAD
+const MAX_TOTAL = MAX_UPLOAD
 const MAX_FILES = 10
 
 /* الصيغ المقبولة — هي المعمول بها في أدلة المهام */
@@ -155,11 +158,11 @@ export async function POST(req: NextRequest) {
 
   let total = 0
   for (const f of files) {
-    if (f.size > MAX_FILE) return NextResponse.json({ error: `«${f.name}» يتجاوز 25 ميغابايت` }, { status: 400 })
+    if (f.size > MAX_FILE) return NextResponse.json({ error: `«${f.name}» حجمه ${mb(f.size)} ميغابايت — والحدّ ${mb(MAX_FILE)}` }, { status: 400 })
     if (!OK_TYPE(f.type))   return NextResponse.json({ error: `صيغة «${f.name}» غير مدعومة` }, { status: 400 })
     total += f.size
   }
-  if (total > MAX_TOTAL) return NextResponse.json({ error: 'إجمالي الحجم يتجاوز 60 ميغابايت — ارفعها على دفعات' }, { status: 400 })
+  if (total > MAX_TOTAL) return NextResponse.json({ error: `إجمالي الحجم ${mb(total)} ميغابايت — والحدّ ${mb(MAX_TOTAL)} في المرّة الواحدة` }, { status: 400 })
 
   const clientHashes = form.getAll('hashes').map(h => String(h).toLowerCase())
 
