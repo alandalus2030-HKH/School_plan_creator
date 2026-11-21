@@ -92,8 +92,10 @@ export async function GET() {
   /* عدد الأدلة المقبولة لكل خطة (المقبول فقط — اتساقاً مع خزانة الأدلة) */
   const evidenceByPlan: Record<string, number> = {}
   if (taskIds.length > 0) {
+    /* الحذف ناعم — ودليلٌ محذوف يبقى `accepted` في صفّه، فعدُّه بلا
+       `deleted_at IS NULL` يرفع رقمَ الخطة بما لا يراه أحد على الشاشة. */
     const { data: evs } = await admin.from('evidence')
-      .select('task_id').eq('status', 'accepted').in('task_id', taskIds)
+      .select('task_id').eq('status', 'accepted').in('task_id', taskIds).is('deleted_at', null)
     for (const e of evs || []) {
       const pid = taskToPlan.get(e.task_id)
       if (pid) evidenceByPlan[pid] = (evidenceByPlan[pid] || 0) + 1

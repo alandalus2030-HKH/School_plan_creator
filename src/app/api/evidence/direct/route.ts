@@ -69,11 +69,15 @@ export async function GET(req: NextRequest) {
     .split(',').map(h => h.trim().toLowerCase()).filter(Boolean).slice(0, MAX_FILES)
   if (!hashes.length) return NextResponse.json({ duplicates: [] })
 
+  /* والمحذوفُ ناعماً خارجَ الكشف: تنبيهٌ يقول «يطابق الدليل كذا» عن دليلٍ
+     لا يجده الموظّف في أيّ شاشة إشارةٌ إلى شبح — تُربك ولا تُفيد.
+     (ومن أسرة الدرس: «ما تحرسه الدالّة يجب أن يكون ما يراه المستخدم».) */
   const { data } = await ctx.admin
     .from('evidence_files')
     .select('content_hash, name, evidence:evidence!inner(id, name, code, status, school_id, created_at)')
     .in('content_hash', hashes)
     .eq('evidence.school_id', ctx.schoolId)
+    .is('evidence.deleted_at', null)
 
   const duplicates = (data || []).map((r: any) => ({
     hash:       r.content_hash,

@@ -210,10 +210,18 @@ export async function POST(req: NextRequest) {
     const buf  = Buffer.from(await f.arrayBuffer())
     const hash = createHash('sha256').update(buf).digest('hex')
 
-    /* كشف التكرار بالبصمة — في المخزن وفي الدفعة نفسها (11) */
+    /* كشف التكرار بالبصمة — في المخزن وفي الدفعة نفسها (11).
+       والترشيحُ بالمدرسة **في الاستعلام** لا بعده: كان يجلب خمسةً من أيّ
+       مدرسةٍ ثمّ يبحث فيها عن مدرستنا، فلو كانت الخمسةُ كلُّها من مدارسَ
+       أخرى **أفلت المكرّر**. والمحذوفُ ناعماً خارجَه أيضاً — وهنا أثقل:
+       المباشرةُ تُنبّه، وهذه **تُسقط الملفّ** (`dropped`) لشبحٍ لا وجود له. */
     const { data: hit } = await admin.from('evidence_files')
-      .select('id, evidence:evidence!inner(school_id)').eq('content_hash', hash).limit(5)
-    const sameSchool = (hit || []).find((h: any) => h.evidence?.school_id === schoolId)
+      .select('id, evidence:evidence!inner(school_id)')
+      .eq('content_hash', hash)
+      .eq('evidence.school_id', schoolId)
+      .is('evidence.deleted_at', null)
+      .limit(1)
+    const sameSchool = (hit || [])[0]
     const twinInBatch = rows.find(r => r.content_hash === hash)
 
     const ext  = (f.name.split('.').pop() || 'bin').toLowerCase().slice(0, 8)

@@ -58,7 +58,8 @@ async function plansPortfolio(admin: any, schoolId: string, planId?: string) {
 
   const evByPlan: Record<string, number> = {}
   if (taskIds.length) {
-    const { data: evs } = await admin.from('evidence').select('task_id').eq('status', 'accepted').in('task_id', taskIds)
+    /* `deleted_at IS NULL` — وإلا عُدّ المحذوفُ ناعماً في تقريرٍ يُقرأ خارج النظام */
+    const { data: evs } = await admin.from('evidence').select('task_id').eq('status', 'accepted').in('task_id', taskIds).is('deleted_at', null)
     for (const e of evs || []) { const pid = taskToPlan.get(e.task_id); if (pid) evByPlan[pid] = (evByPlan[pid] || 0) + 1 }
   }
 
@@ -404,7 +405,8 @@ async function coverageReport(admin: any, schoolId: string, planId?: string) {
   if (taskIds.length) {
     const { data: ev } = await admin.from('evidence').select('task_id, status').eq('status', 'accepted').in('task_id', taskIds).is('deleted_at', null)
     for (const e of ev || []) acceptedOwned.add(e.task_id)
-    const { data: evAll } = await admin.from('evidence').select('id, status').in('task_id', taskIds)
+    /* والمشتركُ كالمملوك: دليلٌ محذوف لا يُغطّي مهمّةً عبر رابط (كان يُغطّي) */
+    const { data: evAll } = await admin.from('evidence').select('id, status').in('task_id', taskIds).is('deleted_at', null)
     const acceptedEvIds = new Set((evAll || []).filter((e: any) => e.status === 'accepted').map((e: any) => e.id))
     const { data: links } = await admin.from('evidence_links').select('evidence_id, task_id').in('task_id', taskIds)
     for (const l of links || []) if (acceptedEvIds.has(l.evidence_id)) acceptedLinks.add(l.task_id)
