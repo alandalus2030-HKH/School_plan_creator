@@ -126,6 +126,9 @@ export async function GET() {
     myTeamIds,
     rejectReasons: (reasons || []).map((r: any) => r.value),
     canAccept: can('accept_evidence'),
+    /* التحويل لمنسّق الجودة والقيادة لا لكلّ فارز — §10 تمنحه «منسّق
+       الجودة» وحدَه، وصفُّ «فريق تركيز» فيها بلا تحويل (101) */
+    canTransfer: can('transfer_evidence'),
     total: items.length,
   })
 }

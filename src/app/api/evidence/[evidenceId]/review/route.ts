@@ -152,8 +152,21 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     review_note:        action === 'reject' ? (note || null) : null,
     reject_reason_code: action === 'reject' ? reasonCode : null,
   }
-  /* الفرز قد يُصحّح الفريق المالك قبل الحكم (3.2) */
-  if (ownerTeamId) patch.owner_team_id = ownerTeamId
+  /* ── تحويل الفريق المالك: صلاحيةٌ تُحصَر، ومع القبول وحده (101) ──
+     §10 تمنح «منسّق الجودة: الإسناد **والتحويل**»، وصفُّ «فريق تركيز»
+     في الجدول نفسه بلا تحويل — وكان مطويّاً في `triage_evidence`
+     المُعطاة بسخاء (074). والرفضُ إنهاءٌ لا توجيه: لا سندَ لتحويل
+     مرفوضٍ إلى فريقٍ لم يرفضه، فيُهمَل الحقل ويُخبَر به الفارز.
+     وواقعةُ `reassigned` يكتبها مُشغّل القاعدة لا هذا المنفذ. */
+  const teamChanged = !!ownerTeamId && ownerTeamId !== ev.owner_team_id
+  if (teamChanged && action === 'accept') {
+    if (!can('transfer_evidence')) {
+      return NextResponse.json(
+        { error: 'تحويل الفريق المالك لمنسّق الجودة والقيادة — والفرزُ يُسند ولا يُحوّل' },
+        { status: 403 })
+    }
+    patch.owner_team_id = ownerTeamId
+  }
 
   /* ── وسم الدوام عند القبول (3.5) ──
      «الوسم قرار المقيّم عند القبول لا اختيار الرافع — فهو من يعرف أيّ
@@ -181,6 +194,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
           ...(permanence === 'permanent' ? { last_reviewed_at: lastReviewed || today } : {}),
           ...(override ? { override: 'من خارج الفريق المالك' } : {}) }
       : { status: 'rejected', reason: reasonCode, ...(note ? { note } : {}), ...(override ? { override: 'من خارج الفريق المالك' } : {}) },
+    ...(patch.owner_team_id ? { ownerTeamChangedTo: patch.owner_team_id } : {}),
   })
 
   /* ════════════════════════════════════════════════════════════

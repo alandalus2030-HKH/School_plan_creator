@@ -21,6 +21,7 @@
 
 export type EvidenceEvent =
   | 'uploaded' | 'accepted' | 'rejected' | 'reopened' | 'edited_after_accept'
+  | 'reassigned'
   | 'anchor_added' | 'anchor_removed' | 'anchor_confirmed' | 'anchor_declined'
   | 'fixity_alert'
 
@@ -40,6 +41,9 @@ export const EVIDENCE_EVENTS: Record<EvidenceEvent, EventSpec> = {
   /* ونقضُ الحكم «ما تغيّر فيه بعد القبول» — فيخرج */
   reopened:            { label: 'نُقض الحكم',            external: true,  icon: 'RotateCcw',    tone: 'amber'   },
   edited_after_accept: { label: 'تغيّر بعد القبول',      external: true,  icon: 'PencilLine',   tone: 'amber'   },
+  /* إعادة الإسناد مداولةٌ داخلية: المقيّم يَعنيه **من حكم** لا **من وُكِّل
+     بالحكم** — فتبقى كالرفض داخل المدرسة (9.3 · 101) */
+  reassigned:          { label: 'حُوّل إلى فريق آخر',    external: false, icon: 'UsersRound',   tone: 'sky'     },
   anchor_added:        { label: 'أُسند',                 external: true,  icon: 'Target',       tone: 'sky'     },
   anchor_removed:      { label: 'أُسقطت مرساة',          external: true,  icon: 'Target',       tone: 'rose'    },
   anchor_confirmed:    { label: 'أُكّد الإسناد الوارد',  external: true,  icon: 'BadgeCheck',   tone: 'emerald' },

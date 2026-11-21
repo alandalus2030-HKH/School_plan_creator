@@ -12,7 +12,7 @@
    ودليلٌ رفعتَه بنفسك لا تقبله — ثلاث طبقات تمنعه، وهذه أُولاها.
    ════════════════════════════════════════════════════════════ */
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { Loader2, ShieldCheck, AlertTriangle, Check, X, SkipForward, SkipBack, Users, Keyboard,
   FileText, ExternalLink, Clock, Inbox, Plus, Lock } from 'lucide-react'
@@ -45,6 +45,9 @@ export default function TriagePage() {
   const [myTeamIds, setMyTeamIds] = useState<string[]>([])
   const [reasons, setReasons] = useState<string[]>([])
   const [canAccept, setCanAccept] = useState(false)
+  const [canTransfer, setCanTransfer] = useState(false)
+  /* الفريق كما جاء من الخادم — لنعرف أتبدّل أم لا (101) */
+  const origTeams = useRef<Map<string, string | null>>(new Map())
 
   const [idx,     setIdx]     = useState(0)
   const [mineOnly, setMineOnly] = useState(false)
@@ -73,6 +76,8 @@ export default function TriagePage() {
     const list = j.items || []
     setItems(list); setTeams(j.teams || []); setMyTeamIds(j.myTeamIds || [])
     setReasons(j.rejectReasons || []); setCanAccept(!!j.canAccept)
+    setCanTransfer(!!j.canTransfer)
+    origTeams.current = new Map(list.map((x: Item) => [x.id, x.owner_team_id ?? null]))
 
     /* قفزةٌ إلى دليلٍ بعينه: «افرز» في الخزانة يُمرّر ?id=
        (تُقرأ من العنوان لا بـuseSearchParams — فلا يلزمها حدّ Suspense) */
@@ -116,7 +121,9 @@ export default function TriagePage() {
     setBusy(true)
     const res = await fetch(`/api/evidence/${cur.id}/review`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, reasonCode, note: noteTxt, ownerTeamId: cur.owner_team_id,
+      /* الفريق يُرسَل مع القبول وحده — الرفضُ إنهاءٌ لا توجيه (101) */
+      body: JSON.stringify({ action, reasonCode, note: noteTxt,
+                             ownerTeamId: action === 'accept' ? cur.owner_team_id : undefined,
                              permanence: permanent ? 'permanent' : 'period' }),
     })
     const j = await res.json().catch(() => ({}))
@@ -183,7 +190,10 @@ export default function TriagePage() {
       if (e.key === 'ArrowRight') { prev(); return }
       if (e.key === 'a' || e.key === 'A') { if (canAccept && cur && !cur.blockers.length && !cur.isMine) act('accept') }
       if (e.key === 'r' || e.key === 'R') setRejecting(true)
-      if (e.key === 'Escape') setRejecting(false)
+      /* والإغلاق ينظّف ما ينظّفه زرّ «إلغاء» — ومفتاحان لفعلٍ واحد
+         يجب أن يُخلّفا حالةً واحدة، وإلا بقي سببُ دليلٍ سابقٍ محدَّداً
+         لدليلٍ بريء في شاشةٍ يُحكَم فيها بالتتابع. */
+      if (e.key === 'Escape') { setRejecting(false); setReason(''); setNote('') }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -407,7 +417,10 @@ export default function TriagePage() {
                 <div>
                   <p className="text-xs font-bold text-slate-600 mb-1">الفريق المالك</p>
                   <select value={cur.owner_team_id || ''} onChange={e => setTeam(e.target.value)}
-                    className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm">
+                    disabled={!canTransfer}
+                    title={canTransfer ? 'تحويل الملكيّة — يُسجَّل في سجلّ الدليل'
+                      : 'التحويل لمنسّق الجودة والقيادة — والفرزُ يُسند ولا يُحوّل (§10)'}
+                    className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed">
                     <option value="">— بلا فريق —</option>
                     {teams.map(t => (
                       <option key={t.id} value={t.id}>{t.standard_code} — {t.name_ar}</option>

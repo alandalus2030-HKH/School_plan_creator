@@ -4,7 +4,8 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { FolderOpen, Loader2, Paperclip, BadgeCheck, AlertTriangle, Search, ListChecks, ShieldCheck,
   Printer, Link2, FileDown, FilterX, Image, FileText, FileSpreadsheet, Video, File, ClipboardList, Plus, Users, RefreshCw, Inbox, FileStack, FileQuestion, History, X,
-  Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, Fingerprint, Undo2, EyeOff, LayoutGrid } from 'lucide-react'
+  Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, Fingerprint, Undo2, EyeOff, LayoutGrid,
+  UsersRound } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
 import { EVIDENCE_EVENTS, FIELD_LABELS, type EvidenceEvent } from '@/lib/evidenceLog'
 import { usePermissions } from '@/lib/PermissionsContext'
@@ -638,7 +639,7 @@ function Select({ value, onChange, placeholder, options }: { value: string; onCh
    ════════════════════════════════════════════════════════════ */
 
 const LOG_ICONS: Record<string, React.ElementType> = {
-  Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, BadgeCheck, Undo2, Fingerprint,
+  Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, BadgeCheck, Undo2, Fingerprint, UsersRound,
 }
 const TONE_CLS: Record<string, string> = {
   slate:   'bg-slate-50 text-slate-600 border-slate-200',
