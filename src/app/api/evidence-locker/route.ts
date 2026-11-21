@@ -116,7 +116,7 @@ export async function GET() {
   ])
   const anchorNodeIds = [...new Set((anchorsRes.data || []).map((a: any) => a.framework_node_id))]
   const { data: fwNodes } = anchorNodeIds.length
-    ? await admin.from('framework_nodes').select('id, code, name_ar').in('id', anchorNodeIds)
+    ? await admin.from('framework_nodes').select('id, code, name_ar, level').in('id', anchorNodeIds)
     : { data: [] as any[] }
   const fwById   = new Map((fwNodes || []).map((n: any) => [n.id, n]))
   const teamById = new Map((teamsRes.data || []).map((t: any) => [t.id, t]))
@@ -125,7 +125,7 @@ export async function GET() {
     const n = fwById.get(a.framework_node_id)
     if (!anchorsOf.has(a.evidence_id)) anchorsOf.set(a.evidence_id, [])
     anchorsOf.get(a.evidence_id)!.push({
-      code: n?.code || '', name: n?.name_ar || '',
+      code: n?.code || '', name: n?.name_ar || '', level: n?.level ?? null,
       kind: a.kind, confirmStatus: a.confirm_status,
     })
   }
@@ -164,9 +164,16 @@ export async function GET() {
     const plan = t ? planOfNode(t.node_id) : null
     const anchors = anchorsOf.get(e.id) || []
     const team = e.owner_team_id ? teamById.get(e.owner_team_id) : null
-    /* المعيار المعروض: المرساة أولاً (معرّف ثابت)، وإلا سياق الخطة (كود نصّي) */
-    const anchored = anchors[0]
-      ? { code: anchors[0].code, name: anchors[0].name }
+    /* المرساة **الدالّة**: مؤكَّدةٌ عند المعيار الفرعي (3) أو المؤشّر (4).
+       وما فوقهما (معيارٌ رئيس أو جانب) مرساةٌ رخوة: مصفوفةُ التغطية لا
+       تقرأها، فالدليل خارج التغطية وإن حمل صفّاً في `evidence_anchors`.
+       ويولّدها المُشغّل 077 حين تُعلَّق المهمّة على عقدةٍ عُليا (§3.3). */
+    const meaningful = anchors.filter((a: any) =>
+      a.confirmStatus === 'confirmed' && (a.level ?? 0) >= 3)
+    /* المعيار المعروض: المرساة الدالّة أولاً، ثمّ أيُّ مرساة، وإلا سياق الخطة */
+    const shownAnchor = meaningful[0] || anchors[0]
+    const anchored = shownAnchor
+      ? { code: shownAnchor.code, name: shownAnchor.name }
       : null
     return {
       id: e.id, name: e.name, number: e.evidence_number, code: e.code,
@@ -183,8 +190,11 @@ export async function GET() {
       standardMain: lvl.main,
       standardAspect: lvl.aspect,
       anchors,
-      /* بلا مرساة = لا يدخل تغطية الإطار. أدلة الخطط كلّها كذلك حتى م1‑3ج */
-      hasAnchor: anchors.length > 0,
+      /* «له مرساة» = **يدخل تغطية الإطار فعلاً** — لا أنّ له صفّاً في الجدول.
+         فعدّادُ «بلا مرساة» يتّفق مع المصفوفة، ويظهر فيه الدليلُ الرخو
+         ليُسنده فريقُ التركيز بدل أن يبقى مقبولاً لا يغطّي شيئاً. */
+      hasAnchor: meaningful.length > 0,
+      looseAnchor: meaningful.length === 0 && anchors.length > 0,
       team: team ? { name: team.name_ar, standard: team.standard_code } : null,
     }
   })

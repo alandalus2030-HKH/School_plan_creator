@@ -100,12 +100,29 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
   }
 
   if (action === 'accept') {
-    /* ── مانع 2: لا قبول بلا مرساة ── */
-    const { count: anchors } = await admin.from('evidence_anchors')
-      .select('id', { count: 'exact', head: true }).eq('evidence_id', evidenceId)
-    if (!anchors) {
+    /* ── مانع 2: لا قبول بلا مرساة **دالّة** ──
+       كان يفحص **وجود** مرساةٍ فقط، فالواجهةُ تمنع والخادمُ لا يمنع — خلافاً
+       لقاعدة الحراسة الثلاثية. والوثيقة §3.3 تجعل أوسعَ تغطيةٍ مشروعة
+       «يغطّي المعيار الفرعي كاملاً» — أي المستوى 3 فما دون. ومرساةٌ عند
+       المعيار الرئيس أو الجانب **لا تُحتسب في مصفوفة التغطية أصلاً**
+       (شجرتُها تقرأ المعيار الفرعي والمؤشّر وحدهما)، فقبولٌ عليها يُنتج
+       دليلاً مقبولاً لا يغطّي شيئاً. والشرط هنا نصُّ ما تشترطه بطاقةُ الفرز. */
+    const { data: ancRows } = await admin.from('evidence_anchors')
+      .select('framework_node_id, confirm_status').eq('evidence_id', evidenceId)
+    if (!ancRows?.length) {
       return NextResponse.json(
         { error: 'لا يُقبل دليلٌ بلا مرساة — حدِّد المعيار الذي يغطّيه أولاً' }, { status: 409 })
+    }
+    const confirmedIds = ancRows
+      .filter((a: any) => a.confirm_status === 'confirmed')
+      .map((a: any) => a.framework_node_id)
+    const { data: ancNodes } = confirmedIds.length
+      ? await admin.from('framework_nodes').select('id, level').in('id', confirmedIds)
+      : { data: [] as any[] }
+    if (!(ancNodes || []).some((n: any) => (n.level ?? 0) >= 3)) {
+      return NextResponse.json(
+        { error: 'لا يُقبل دليلٌ بلا مرساةٍ دالّة — حدِّد المعيار الفرعي أو المؤشّر الذي يغطّيه' },
+        { status: 409 })
     }
     /* ── مانع 3: ولا بلا عامٍ منسوب ── */
     if (!ev.academic_year || !/^\d{4}-\d{4}$/.test(ev.academic_year)) {

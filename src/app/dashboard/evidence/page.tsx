@@ -27,6 +27,8 @@ type Ev = {
   anchors: Anchor[]
   /* بلا مرساة = خارج تغطية الإطار (أدلة الخطط كلّها كذلك حتى م1‑3ج) */
   hasAnchor: boolean
+  /* له صفُّ مرساةٍ، لكنّه فوق المعيار الفرعي فلا يدخل التغطية */
+  looseAnchor?: boolean
   team: { name: string; standard: string } | null
 }
 type Std = { code: string | null; name: string; plan: string; department: string | null; total: number; covered: number; without: { id: string; name_ar: string }[] }
@@ -397,16 +399,20 @@ export default function EvidenceLockerPage() {
                       <span className={`text-[11px] px-2 py-0.5 rounded-full ${sm.cls}`}>{sm.ar}</span>
                       {e.standard
                         ? <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100"
-                            title={e.hasAnchor ? `مرساة في الإطار: ${e.standard.name}` : `من سياق الخطة: ${e.standard.name}`}>
+                            title={e.hasAnchor ? `مرساة في الإطار: ${e.standard.name}`
+                              : e.looseAnchor ? `مرساة فوق المعيار الفرعي: ${e.standard.name} — لا تدخل التغطية`
+                              : `من سياق الخطة: ${e.standard.name}`}>
                             <span className="inline-flex"><ClipboardList size={11} /></span>
                             <span>معيار {e.standard.code}</span>
                           </span>
                         : <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-400" title="غير مرتبط بمعيار">بلا معيار</span>}
                       {!e.hasAnchor && (
                         <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100"
-                          title="لم يُسنَد إلى بند في الإطار بمعرّفه الثابت — فلا يدخل تغطية الاعتماد">
+                          title={e.looseAnchor
+                            ? 'مرساته عند معيارٍ رئيس أو جانب — ومصفوفة التغطية تقرأ المعيار الفرعي والمؤشّر وحدهما، فلا يغطّي شيئاً حتى يُسنَد أدقّ'
+                            : 'لم يُسنَد إلى بند في الإطار بمعرّفه الثابت — فلا يدخل تغطية الاعتماد'}>
                           <span className="inline-flex"><AlertTriangle size={11} /></span>
-                          <span>بلا مرساة</span>
+                          <span>{e.looseAnchor ? 'مرساة رخوة' : 'بلا مرساة'}</span>
                         </span>
                       )}
                       {e.anchors.length > 1 && (
