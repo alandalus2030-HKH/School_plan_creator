@@ -219,7 +219,7 @@ export default function BadgesPage() {
                     </p>
                   </div>
                   {canManage && (
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                    <div className="flex items-center gap-1 flex-shrink-0">
                       <button onClick={() => openEdit(b)} aria-label="تعديل الوسام"
                         className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50">
                         <Pencil size={14} />
@@ -320,7 +320,7 @@ export default function BadgesPage() {
                     {new Date(g.granted_at).toLocaleDateString('ar')}
                   </span>
                   <button onClick={() => revoke(g.id)} aria-label="سحب الوسام"
-                    className="opacity-0 group-hover:opacity-100 transition-opacity w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex-shrink-0">
+                    className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex-shrink-0">
                     <Trash2 size={14} />
                   </button>
                 </div>

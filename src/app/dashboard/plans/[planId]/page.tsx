@@ -929,7 +929,7 @@ export default function PlanOverviewPage() {
 
                       {/* أزرار التعديل والحذف — تُخفى للخطة المجمّدة */}
                       {!plan.frozen_at && (isSuperAdmin || can('manage_plans') || can('delete_plans')) && (
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                      <div className="flex gap-1 flex-shrink-0">
                         {(isSuperAdmin || can('manage_plans')) && (
                           node.standard_code && officialCodes.has(node.standard_code) ? (
                             <span title="معيار من الإطار المرجعي QNSA — غير قابل للتعديل"

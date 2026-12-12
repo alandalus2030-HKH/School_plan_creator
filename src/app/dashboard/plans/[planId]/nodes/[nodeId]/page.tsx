@@ -485,7 +485,7 @@ function KpiSection({ nodeId, kpiConf, nodeName, planName, canManage=false }: {
                   </div>
                 ) : (
                   <button onClick={() => setConfirmDelKpi(kpi.id)} title="حذف"
-                    className="w-6 h-6 flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100">
+                    className="w-6 h-6 flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
                     <Trash2 size={13} />
                   </button>
                 )}
@@ -922,7 +922,7 @@ function NodeItem({ node, levelNames, frameworkLevels, levelCount, planId, planN
                 </Link>
                 {!planApproved && canDelete && (
                   <button onClick={() => setConfirmDelTask(task)} title="حذف المهمة"
-                    className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 opacity-0 group-hover/task:opacity-100"><Trash2 size={14} /></button>
+                    className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0"><Trash2 size={14} /></button>
                 )}
               </div>
             ))}

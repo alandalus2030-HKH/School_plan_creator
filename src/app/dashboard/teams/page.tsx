@@ -283,7 +283,7 @@ export default function TeamsPage() {
                           {isOpen ? '▲' : '▼'}
                         </button>
                         {canManage && (
-                          <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
+                          <div className="flex gap-1">
                             <button onClick={() => openEdit(team)} title="تعديل"
                               className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-50 transition-colors"><Pencil size={15} /></button>
                             <button onClick={() => setConfirmDel(team.id)} title="حذف"

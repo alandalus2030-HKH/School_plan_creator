@@ -716,7 +716,7 @@ export default function PlanBuildPage() {
                           </span>
                         </Link>
                         <button onClick={() => setConfirmDelTask(t)} title="حذف المهمة"
-                          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 opacity-0 group-hover:opacity-100">
+                          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0">
                           <Trash2 size={14} />
                         </button>
                       </div>

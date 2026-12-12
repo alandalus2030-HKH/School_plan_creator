@@ -124,7 +124,7 @@ export default function Subtasks({ taskId, userId, users, canEdit }: SubtasksPro
                 {canEdit ? (
                   <select value={st.assignee_id || ''} onChange={e => setAssignee(st.id, e.target.value)}
                     className="text-[11px] border border-slate-200 rounded-lg px-1.5 py-0.5 bg-white text-slate-500
-                               opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity max-w-[90px]">
+                               max-w-[90px]">
                     <option value="">— مكلَّف</option>
                     {users.map(u => <option key={u.id} value={u.id}>{u.name_ar}</option>)}
                   </select>
@@ -138,7 +138,6 @@ export default function Subtasks({ taskId, userId, users, canEdit }: SubtasksPro
                 {canEdit ? (
                   <input type="date" value={st.due_date || ''} onChange={e => setDue(st.id, e.target.value)}
                     className={`text-[11px] border border-slate-200 rounded-lg px-1.5 py-0.5 bg-white
-                               opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity
                                ${overdue ? 'text-red-600 border-red-200' : 'text-slate-500'}`}
                     style={{ direction: 'ltr' }} />
                 ) : st.due_date && (
@@ -151,7 +150,7 @@ export default function Subtasks({ taskId, userId, users, canEdit }: SubtasksPro
                 {canEdit && (
                   <button onClick={() => remove(st.id)}
                     aria-label="حذف الخطوة"
-                    className="text-slate-300 hover:text-red-500 p-0.5 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
+                    className="text-slate-300 hover:text-red-500 p-0.5 flex-shrink-0">
                     <Trash2 size={13} />
                   </button>
                 )}

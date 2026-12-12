@@ -720,7 +720,7 @@ export default function SettingsPage() {
                           </div>
 
                           {/* الأزرار */}
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                          <div className="flex items-center gap-1 flex-shrink-0">
                             <button onClick={() => openEditRole(role)} title="تعديل"
                               className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-50 transition-colors"><Pencil size={15} /></button>
                             {!role.is_system && (
@@ -818,7 +818,7 @@ export default function SettingsPage() {
                         </div>
                       ) : (
                         <div className="flex items-center gap-3 px-4 py-3">
-                          <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex flex-col gap-0.5">
                             <button onClick={() => move(opt, 'up')} disabled={idx === 0}
                               className="w-5 h-5 flex items-center justify-center text-slate-300 hover:text-slate-600 disabled:opacity-20 text-xs leading-none">▲</button>
                             <button onClick={() => move(opt, 'down')} disabled={idx === catOptions.length - 1}
@@ -831,7 +831,7 @@ export default function SettingsPage() {
                           {!opt.is_active && (
                             <span className="text-xs bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full">مخفي</span>
                           )}
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center gap-1">
                             <button onClick={() => toggleActive(opt)} title={opt.is_active ? 'إخفاء' : 'إظهار'}
                               className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
                               <span className="inline-flex">{opt.is_active ? <Eye size={15} /> : <EyeOff size={15} />}</span>

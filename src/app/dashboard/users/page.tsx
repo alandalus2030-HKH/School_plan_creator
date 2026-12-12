@@ -930,10 +930,14 @@ export default function UsersPage() {
 
                         {/* إجراءات — زر التفعيل/التعطيل دائماً ظاهر */}
                         <div className="col-span-2 flex items-center gap-1 justify-end">
-                          {/* زر إعادة تعيين كلمة المرور — يظهر عند hover */}
+                          {/* ⚠ لا تُخفَ هذه الأزرار خلف group-hover: الإظهارُ عندها
+                              مشروطٌ بـ@media (hover: hover) والإخفاءُ غيرُ مشروط، فعلى
+                              شاشةِ لمسٍ أو وضعٍ لوحيّ تختفي أبداً **وتبقى قابلةً للنقر**
+                              — وزرُّ حذفٍ غيرُ مرئيٍّ يُنقَر فخّ. (2026-12-12) */}
+                          {/* إعادة تعيين كلمة المرور */}
                           <button onClick={() => setConfirmReset(p)} disabled={resetingId === p.id}
                             title="إعادة تعيين كلمة المرور"
-                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 transition-colors text-sm disabled:opacity-40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 transition-colors text-sm disabled:opacity-40">
                             <span className="inline-flex">{resetingId === p.id ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}</span>
                           </button>
 
@@ -948,12 +952,12 @@ export default function UsersPage() {
                             <span className="inline-flex">{p.is_active ? <Check size={13} /> : <X size={13} />}</span>{p.is_active ? 'نشط' : 'معطَّل'}
                           </button>
 
-                          {/* تعديل وحذف — عند hover */}
+                          {/* تعديل وحذف */}
                           <button onClick={() => openEdit(p)} title="تعديل"
-                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-50 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Pencil size={14} /></button>
+                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-500 hover:bg-amber-50 transition-colors"><Pencil size={14} /></button>
                           {!isProtected(p) && (
                             <button onClick={() => { setConfirmDel(p.id); setDelMsg(null) }} title="حذف"
-                              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 size={14} /></button>
+                              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"><Trash2 size={14} /></button>
                           )}
                         </div>
                         </div>
