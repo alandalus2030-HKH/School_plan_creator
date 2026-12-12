@@ -109,7 +109,8 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
     const { data: member } = await admin.from('focus_team_members')
       .select('profile_id').eq('team_id', ev.owner_team_id).eq('profile_id', auth.user.id).maybeSingle()
     if (!member) {
-      const canOverride = me.is_super_admin || perms.includes('all') || ADMIN_ROLES.includes(me.role)
+      /* الصلاحية المفردة نفسها (102) — ونقضُ الحكم كالحكم في ملكيّته */
+      const canOverride = me.is_super_admin || perms.includes('all') || perms.includes('judge_any_queue')
       if (!canOverride) {
         const { data: team } = await admin.from('focus_teams')
           .select('name_ar').eq('id', ev.owner_team_id).maybeSingle()

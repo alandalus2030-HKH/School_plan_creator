@@ -24,6 +24,9 @@ export const ALL_PERMISSIONS = [
   // مخزن الاعتماد — الفرز عملٌ يوميّ، والقبول قرارٌ أضيق يمنح الهويّة الثابتة
   { code: 'triage_evidence',       label: 'فرز أدلة الاعتماد وإسنادها', icon: 'ListFilter'     },
   { code: 'accept_evidence',       label: 'قبول/رفض أدلة الاعتماد',    icon: 'ShieldCheck'    },
+  // §10: «منسّق الجودة — الطوابير كلّها». ومن سواه محكومٌ بفريقه (3.2)،
+  // ومن مُنحها مرّ ويُسجَّل تجاوزُه باسمه في سجلّ التدقيق (102).
+  { code: 'judge_any_queue',       label: 'الحكم في الطوابير كلّها',   icon: 'ShieldAlert'    },
   // المتابعة والتقارير
   { code: 'view_reports',          label: 'عرض التقارير',              icon: 'ChartNoAxesColumn' },
   { code: 'view_aggregate',        label: 'عرض لوحة التجميع',          icon: 'Layers'         },
@@ -47,7 +50,7 @@ export const PERMISSION_GROUPS: { title: string; codes: string[] }[] = [
   { title: 'الخطط',                 codes: ['view_plans', 'manage_plans', 'approve_plans', 'freeze_plans', 'delete_plans'] },
   { title: 'المهام',                codes: ['manage_tasks', 'view_tasks', 'rate_tasks'] },
   { title: 'الأدلة',                codes: ['manage_evidence', 'review_evidence', 'view_evidence'] },
-  { title: 'مخزن الاعتماد',         codes: ['triage_evidence', 'accept_evidence'] },
+  { title: 'مخزن الاعتماد',         codes: ['triage_evidence', 'accept_evidence', 'judge_any_queue'] },
   { title: 'المتابعة والتقارير',    codes: ['view_reports', 'view_aggregate'] },
   { title: 'الاجتماعات',            codes: ['manage_meetings'] },
   { title: 'الأوسمة',               codes: ['manage_badges', 'grant_badges'] },

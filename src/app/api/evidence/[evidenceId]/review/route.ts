@@ -22,7 +22,10 @@ import { recordAudit } from '@/lib/audit'
 
 const REJECT_WITH_NOTE = 'أخرى'   // السبب الوحيد الذي يلزمه نصّ
 /** من يملك تجاوز الفريق المالك — ويُسجَّل تجاوزه */
-const ADMIN_ROLES = ['super_admin', 'school_admin', 'admin']
+/* إذنُ تجاوز الفريق المالك صلاحيةٌ مفردة (102) لا قائمةُ أدوارٍ منسوخة:
+   §10 تمنح منسّقَ الجودة «الطوابير كلّها»، والقائمةُ اليدويّة كانت تردّه
+   وهو يملك accept_evidence منذ 074. وتُمنح وتُسحب من شاشة الأدوار. */
+const OVERRIDE_PERM = 'judge_any_queue'
 
 export async function POST(req: NextRequest, context: { params: Promise<{ evidenceId: string }> }) {
   const auth = await requireAuth()
@@ -82,7 +85,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     const { data: member } = await admin.from('focus_team_members')
       .select('profile_id').eq('team_id', ev.owner_team_id).eq('profile_id', auth.user.id).maybeSingle()
     if (!member) {
-      const canOverride = me.is_super_admin || perms.includes('all') || ADMIN_ROLES.includes(me.role)
+      const canOverride = can(OVERRIDE_PERM)
       if (!canOverride) {
         const { data: team } = await admin.from('focus_teams')
           .select('name_ar').eq('id', ev.owner_team_id).maybeSingle()
