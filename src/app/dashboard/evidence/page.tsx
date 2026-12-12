@@ -71,6 +71,16 @@ export default function EvidenceLockerPage() {
   const [denied, setDenied] = useState(false)
   const [tab, setTab] = useState<'list' | 'coverage'>('list')
 
+  /* ── قفزةٌ إلى دليلٍ بعينه: ?id= من سجلّ التدقيق ──
+     الواقعة هناك تحمل معرّف الدليل، فيلزمها بابٌ يُفتح عليه. وتُقرأ من
+     العنوان لا بـuseSearchParams — فلا يلزمها حدّ Suspense. */
+  const [focusId,   setFocusId]   = useState<string | null>(null)
+  const [focusMiss, setFocusMiss] = useState(false)
+  const clearFocus = () => {
+    setFocusId(null); setFocusMiss(false)
+    if (typeof window !== 'undefined') window.history.replaceState({}, '', '/dashboard/evidence')
+  }
+
   /* فلاتر */
   const [search, setSearch] = useState('')
   const [fType, setFType] = useState('')
@@ -92,6 +102,14 @@ export default function EvidenceLockerPage() {
     const j = await res.json().catch(() => ({}))
     setEvidence(j.evidence || []); setStandards(j.standards || []); setStats(j.stats || null)
     setMyDept(j.myDepartment ?? null)
+
+    const wanted = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('id') : null
+    if (wanted) {
+      const hit = (j.evidence || []).some((e: Ev) => e.id === wanted)
+      setFocusId(hit ? wanted : null)
+      setFocusMiss(!hit)
+    }
     setLoading(false)
   }
   useEffect(() => { load() }, [])
@@ -108,6 +126,8 @@ export default function EvidenceLockerPage() {
     .map(e => e.standard)), [evidence, fMain, fAspect])
 
   const shown = useMemo(() => evidence.filter(e => {
+    /* الدليلُ المقصود يُعرَض وحده، ولا تحجبه مرشّحاتٌ تركها المستخدم قائمة */
+    if (focusId) return e.id === focusId
     if (search && !(`${e.name} ${e.number}`.toLowerCase().includes(search.toLowerCase()))) return false
     if (fType && typeOf(e.file_type) !== fType) return false
     if (fDept && e.plan?.department !== fDept) return false
@@ -122,7 +142,7 @@ export default function EvidenceLockerPage() {
     if (fFrom && day < fFrom) return false
     if (fTo && day > fTo) return false
     return true
-  }), [evidence, search, fType, fDept, fMain, fAspect, fStd, fStatus, fSource, noAnchorOnly, sharedOnly, fFrom, fTo])
+  }), [evidence, focusId, search, fType, fDept, fMain, fAspect, fStd, fStatus, fSource, noAnchorOnly, sharedOnly, fFrom, fTo])
 
   const anyFilter = !!(search || fType || fDept || fMain || fAspect || fStd || fStatus || fSource || noAnchorOnly || sharedOnly || fFrom || fTo)
   const clearFilters = () => {
@@ -322,6 +342,28 @@ export default function EvidenceLockerPage() {
 
       {tab === 'list' ? (
         <>
+          {focusId && (
+            <div className="flex flex-wrap items-center gap-2 bg-violet-50 border border-violet-200 rounded-2xl px-4 py-2.5 text-sm text-violet-800">
+              <span className="inline-flex"><Target size={15} /></span>
+              <span>عُرض دليلٌ بعينه — جئتَ إليه من سجلّ التدقيق، والمرشّحات معطَّلة حتى تعود.</span>
+              <button onClick={clearFocus}
+                className="ms-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-violet-300 bg-white text-violet-700 hover:bg-violet-100">
+                <span className="inline-flex"><X size={13} /></span>
+                <span>اعرض الخزانة كاملة</span>
+              </button>
+            </div>
+          )}
+          {focusMiss && (
+            <div className="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-sm text-amber-800">
+              <span className="inline-flex"><AlertTriangle size={15} /></span>
+              <span>لم يُعثر على الدليل المطلوب — قد يكون محذوفاً أو خارج نطاق مدرستك. والواقعةُ في سجلّ التدقيق باقية.</span>
+              <button onClick={clearFocus}
+                className="ms-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-amber-300 bg-white text-amber-700 hover:bg-amber-100">
+                <span className="inline-flex"><X size={13} /></span>
+                <span>أغلق</span>
+              </button>
+            </div>
+          )}
           {/* الفلاتر */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex flex-wrap gap-2 items-center">
             <div className="relative flex-1 min-w-[180px]">

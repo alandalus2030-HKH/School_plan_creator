@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { usePermissions } from '@/lib/PermissionsContext'
 import NoAccess from '@/components/NoAccess'
-import { History, Search, ChevronDown, ChevronUp, Globe, Loader2, Filter } from 'lucide-react'
+import Link from 'next/link'
+import { History, Search, ChevronDown, ChevronUp, Globe, Loader2, Filter, ExternalLink } from 'lucide-react'
 
 const actionAr: Record<string, string> = {
   insert: 'إضافة', update: 'تعديل', delete: 'حذف',
@@ -37,6 +38,8 @@ type Row = {
   id: string; user_id: string | null; user_name: string; action: string
   table_name: string | null; record_id: string | null
   old_values: any; new_values: any; ip_address: string | null; user_agent: string | null; created_at: string
+  /* المفعولُ به مُسمّى — يملؤه المنفذ لصفوف الأدلة وحدها */
+  subject: { name: string; code: string | null; deleted: boolean } | null
 }
 
 export default function AuditPage() {
@@ -138,6 +141,14 @@ export default function AuditPage() {
                       </span>
                       <span className="text-sm text-slate-700 flex-shrink-0">{r.table_name ? (tableAr[r.table_name] || r.table_name) : '—'}</span>
                     </div>
+                    {r.subject && (
+                      <span className="text-xs text-slate-500 truncate min-w-0 max-w-[16rem]"
+                        title={r.subject.deleted ? 'الدليل محذوف — والواقعة باقية' : r.subject.name}>
+                        <span className="text-slate-700">«{r.subject.name}»</span>
+                        {r.subject.code ? <span className="font-latin text-slate-400"> {r.subject.code}</span> : null}
+                        {r.subject.deleted ? <span className="text-red-400"> (محذوف)</span> : null}
+                      </span>
+                    )}
                     <span className="text-xs text-slate-500 sm:flex-1 truncate min-w-0">بواسطة <span className="font-semibold text-slate-700">{r.user_name}</span></span>
                     <div className="flex items-center gap-3 sm:contents">
                       {r.ip_address && <span className="text-[11px] text-slate-400 inline-flex items-center gap-1 flex-shrink-0" dir="ltr"><Globe size={11} /> {r.ip_address}</span>}
@@ -157,6 +168,15 @@ export default function AuditPage() {
                           <pre dir="ltr" className="bg-white rounded-lg border border-slate-200 p-2 overflow-x-auto text-[11px] text-slate-600 whitespace-pre-wrap">{r.new_values ? JSON.stringify(r.new_values, null, 1) : '—'}</pre>
                         </div>
                       </div>
+                      {/* بابُ الرجوع: من الواقعة إلى الدليل بعينه في الخزانة */}
+                      {r.subject && !r.subject.deleted && r.record_id && (
+                        <Link href={`/dashboard/evidence?id=${r.record_id}`}
+                          title="يفتح خزانة الأدلة على هذا الدليل وحده"
+                          className="inline-flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-lg hover:bg-violet-100">
+                          <span className="inline-flex"><ExternalLink size={11} /></span>
+                          <span>افتح الدليل في الخزانة</span>
+                        </Link>
+                      )}
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
                         {r.record_id && <span dir="ltr">السجل: {r.record_id}</span>}
                         {r.user_agent && <span className="truncate max-w-full" dir="ltr">الجهاز: {r.user_agent}</span>}

@@ -52,9 +52,29 @@ export async function GET(req: NextRequest) {
     for (const x of p || []) names.set(x.id, x.name_ar || x.email || '—')
   }
 
+  /* ── اسمُ المفعول به لا معرّفه ──
+     الصفُّ كان يُترجم الجدولَ ويُسمّي الفاعل ويترك **الدليل** رقماً من
+     اثنتين وثلاثين خانة. فواقعةُ «رفض دليل» تُقرأ ولا يُعرَف على أيّ
+     دليل وقعت، ولا سبيل من الرقم إلى الاسم: بحثُ الخزانة يرشّح
+     بالاسم والرقم لا بالمعرّف. فتُثرى صفوفُ الأدلة كما تُثرى أسماءُ
+     الفاعلين — باستعلامٍ واحدٍ مجمَّع، وبأثرٍ رجعيّ على ما مضى كلّه
+     لأن المعرّف محفوظٌ في الواقعة أصلاً.
+     والمحذوفُ يُسمّى ولا يُوصَل إليه: التدقيق سجلٌّ تاريخيّ فإخفاءُ
+     اسمِ ما حُذف يُفقده معناه، وبابٌ يَعِد بما لا يُفتح أسوأُ من غيابه. */
+  const subjectIds = [...new Set((logs || [])
+    .filter(l => l.table_name === 'evidence' && l.record_id)
+    .map(l => l.record_id as string))]
+  const subjects = new Map<string, { name: string; code: string | null; deleted: boolean }>()
+  if (subjectIds.length) {
+    const { data: evs } = await admin.from('evidence')
+      .select('id, name, code, deleted_at').in('id', subjectIds)
+    for (const e of evs || []) subjects.set(e.id, { name: e.name, code: e.code, deleted: !!e.deleted_at })
+  }
+
   const rows = (logs || []).map(l => ({
     ...l,
     user_name: l.user_id ? (names.get(l.user_id) || 'مستخدم محذوف') : 'النظام',
+    subject: (l.record_id && subjects.get(l.record_id)) || null,
   }))
 
   /* قوائم الفلاتر المتاحة */
