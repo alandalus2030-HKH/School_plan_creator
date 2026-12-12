@@ -297,7 +297,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
             + (permanence === 'permanent' ? ' ووُسم وثيقةً دائمة.' : '')
           : `السبب: ${reasonCode}${note ? ` — ${note}` : ''}`
             + (ev.request_id ? ' · وعاد الطلب مفتوحاً في «أدلة مطلوبة».' : ''),
-        link: '/dashboard/evidence',
+        /* الوجهةُ الدليلُ بعينه لا الخزانةُ كلّها: من يُخبَر بحكمٍ على
+           دليله أوّلُ ما يطلبه ذلك الدليل — والخزانة تقبل ?id= منذ
+           d3c1f4e فتعرضه وحده وتتجاوز المرشّحات القائمة. */
+        link: `/dashboard/evidence?id=${evidenceId}`,
         is_read: false, send_email: false,
       })
     }

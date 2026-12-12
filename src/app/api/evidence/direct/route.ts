@@ -286,7 +286,7 @@ export async function POST(req: NextRequest) {
           type:         'evidence_request',
           title:        `لُبّي طلبك: ${name}`,
           body:         `${reqRow.what_is_asked} — الدليل في طابور الفرز ينتظر الحكم.`,
-          link:         '/dashboard/evidence/triage',
+          link:         `/dashboard/evidence/triage?id=${ev.id}`,
           is_read: false, send_email: false,
         })
       }

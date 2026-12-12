@@ -178,7 +178,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
         recipient_id: ev.uploaded_by, sender_id: auth.user.id, type: 'evidence_status',
         title: `أُعيد فتح دليلك: ${ev.name}`,
         body: `عاد إلى طابور الفرز — السبب: ${String(reason).trim()}`,
-        link: '/dashboard/evidence', is_read: false, send_email: false,
+        link: `/dashboard/evidence?id=${evidenceId}`, is_read: false, send_email: false,
       })
     }
   }

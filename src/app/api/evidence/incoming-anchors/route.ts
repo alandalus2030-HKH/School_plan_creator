@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
         body: action === 'confirm'
           ? `الدليل «${ev.name}» صار محتسَباً في تغطية المعيار ${std}.`
           : `الدليل «${ev.name}» يبقى كما هو — سقطت هذه المرساة وحدها${note ? ` · ${String(note).trim()}` : ''}.`,
-        link: '/dashboard/evidence', is_read: false, send_email: false,
+        link: `/dashboard/evidence?id=${a.evidence_id}`, is_read: false, send_email: false,
       })
     }
   }
