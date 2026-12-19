@@ -33,7 +33,11 @@ async function ctxOf(userId: string) {
   const { data: roleRow } = await admin.from('roles').select('permissions').eq('code', me.role).maybeSingle()
   const perms: string[] = Array.isArray(roleRow?.permissions) ? roleRow!.permissions : []
   const can = (p: string) => me.is_super_admin || perms.includes('all') || perms.includes(p)
-  return { admin, me, schoolId, can }
+  /* «الطوابير كلّها» (§10) صلاحيةٌ تُمنح لا قائمةُ أدوار (102) — وكانت
+     هنا أضيقَ من كلّ موضعٍ سواها: ['school_admin','admin'] بلا نائبٍ
+     ولا منسّق، فلا يرى المنسّقُ واردات الفرق ولا يحكم عليها. */
+  const anyQueue = can('judge_any_queue')
+  return { admin, me, schoolId, can, anyQueue }
 }
 
 /** رموز المعايير الرئيسة التي يملك المستخدم تأكيد وارداتها */
@@ -53,11 +57,10 @@ export async function GET() {
   if (auth instanceof NextResponse) return auth
   const ctx = await ctxOf(auth.user.id)
   if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
-  const { admin, me, schoolId, can } = ctx
+  const { admin, schoolId, can, anyQueue } = ctx
   if (!can('triage_evidence')) return NextResponse.json({ error: 'لا تملك صلاحية الفرز' }, { status: 403 })
 
-  const isAdmin = !!me.is_super_admin || ['school_admin', 'admin'].includes(me.role)
-  const { codes } = await myStandards(admin, auth.user.id, schoolId, isAdmin)
+  const { codes } = await myStandards(admin, auth.user.id, schoolId, anyQueue)
 
   /* أدلة المدرسة الحيّة وحدها — المرساة تتبع دليلها في النطاق */
   const { data: evs } = await admin.from('evidence')
@@ -111,7 +114,7 @@ export async function POST(req: NextRequest) {
   if (auth instanceof NextResponse) return auth
   const ctx = await ctxOf(auth.user.id)
   if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
-  const { admin, me, schoolId, can } = ctx
+  const { admin, schoolId, can, anyQueue } = ctx
   if (!can('triage_evidence')) return NextResponse.json({ error: 'لا تملك صلاحية الفرز' }, { status: 403 })
 
   const { anchorId, action, note } = await req.json().catch(() => ({} as any))
@@ -137,8 +140,7 @@ export async function POST(req: NextRequest) {
   const { data: node } = await admin.from('framework_nodes')
     .select('code, name_ar').eq('id', a.framework_node_id).maybeSingle()
   const std = String(node?.code || '').split('.')[0]
-  const isAdmin = !!me.is_super_admin || ['school_admin', 'admin'].includes(me.role)
-  const { codes } = await myStandards(admin, auth.user.id, schoolId, isAdmin)
+  const { codes } = await myStandards(admin, auth.user.id, schoolId, anyQueue)
   if (!codes.includes(std)) {
     return NextResponse.json({ error: 'هذا إسنادٌ وارد على معيارٍ ليس لفريقك' }, { status: 403 })
   }

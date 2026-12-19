@@ -25,8 +25,6 @@ import { recordAudit } from '@/lib/audit'
  * تتعدّد والقاعدة واحدة.
  */
 
-const ADMIN_ROLES = ['super_admin', 'school_admin', 'admin']
-
 async function ctxOf(userId: string) {
   const admin = createAdminClient()
   const { data: me } = await admin.from('profiles')
@@ -36,8 +34,12 @@ async function ctxOf(userId: string) {
   const { data: roleRow } = await admin.from('roles').select('permissions').eq('code', me.role).maybeSingle()
   const perms: string[] = Array.isArray(roleRow?.permissions) ? roleRow!.permissions : []
   const can = (p: string) => me.is_super_admin || perms.includes('all') || perms.includes(p)
-  const isAdmin = me.is_super_admin || perms.includes('all') || ADMIN_ROLES.includes(me.role)
-  return { admin, me, schoolId, can, isAdmin }
+  /* الإسنادُ من عمل الفريق المالك (§10: «فريق تركيز — … إكمال الإسناد»)،
+     ومن سواه يلزمه `judge_any_queue` (102) — لا قائمةُ أدوارٍ منسوخة.
+     و§10 تمنح منسّقَ الجودة «الطوابير كلّها · **الإسناد** والتحويل»،
+     وكانت القائمةُ اليدويّة تردّه هنا بعد أن فُتح له بابُ الحكم. */
+  const anyQueue = can('judge_any_queue')
+  return { admin, me, schoolId, can, anyQueue }
 }
 
 /** الدليل في مدرستك، ومعه فريقه المالك ومعياره الرئيس */
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
   const { evidenceId } = await context.params
   const ctx = await ctxOf(auth.user.id)
   if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
-  const { admin, me, schoolId, can, isAdmin } = ctx
+  const { admin, me, schoolId, can, anyQueue } = ctx
   if (!can('triage_evidence')) return NextResponse.json({ error: 'لا تملك صلاحية الإسناد' }, { status: 403 })
 
   const body = await req.json().catch(() => ({} as any))
@@ -127,7 +129,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     const { data: member } = await admin.from('focus_team_members')
       .select('profile_id').eq('team_id', ev.owner_team_id).eq('profile_id', auth.user.id).maybeSingle()
     if (!member) {
-      if (!isAdmin) return NextResponse.json({ error: 'الإسناد لعضو الفريق المالك' }, { status: 403 })
+      if (!anyQueue) return NextResponse.json({ error: 'الإسناد لعضو الفريق المالك' }, { status: 403 })
       override = true
     }
   }
@@ -187,7 +189,7 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ evid
   const { evidenceId } = await context.params
   const ctx = await ctxOf(auth.user.id)
   if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
-  const { admin, schoolId, can, isAdmin } = ctx
+  const { admin, schoolId, can, anyQueue } = ctx
   if (!can('triage_evidence')) return NextResponse.json({ error: 'لا تملك صلاحية الإسناد' }, { status: 403 })
 
   const body = await req.json().catch(() => ({} as any))
@@ -205,7 +207,7 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ evid
   if (ev.owner_team_id) {
     const { data: member } = await admin.from('focus_team_members')
       .select('profile_id').eq('team_id', ev.owner_team_id).eq('profile_id', auth.user.id).maybeSingle()
-    if (!member && !isAdmin) return NextResponse.json({ error: 'الإسناد لعضو الفريق المالك' }, { status: 403 })
+    if (!member && !anyQueue) return NextResponse.json({ error: 'الإسناد لعضو الفريق المالك' }, { status: 403 })
   }
 
   /* حارس «لا يُحذف آخر إسناد» في القاعدة (088) — ورسالته تصل كما هي */
