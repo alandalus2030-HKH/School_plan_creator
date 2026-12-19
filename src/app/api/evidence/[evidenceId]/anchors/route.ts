@@ -164,9 +164,37 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
       ? { note: `إسنادٌ وارد من فريق ${ownerStandard}` } : {}),
   }))
 
-  const { error } = await admin.from('evidence_anchors')
-    .upsert(rows, { onConflict: 'evidence_id,framework_node_id', ignoreDuplicates: true })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  /* ── التعارضُ يُحدِّث النوع ولا يُهمَل الصفّ ──
+     كان `ignoreDuplicates: true` يُسقط الصفَّ المتعارض بصمت، فتبديلُ نوع
+     المرساة على العقدة نفسها (مخصوص ↔ ضمنيّ) **لا أثرَ له أبداً** —
+     والشاشة تقول «أُسند» لأن العدد المُعاد عددُ ما أُرسل لا ما كُتب.
+     ولا يُمسّ `confirm_status` هنا: فلو أُعيد حسابُه لانقلب «واردٌ ينتظر
+     تأكيد فريقه» مؤكَّداً من هذا الباب (3.2). */
+  const { data: existing } = await admin.from('evidence_anchors')
+    .select('id, framework_node_id, kind').eq('evidence_id', evidenceId)
+    .in('framework_node_id', rows.map(r => r.framework_node_id))
+  const exByNode = new Map((existing || []).map((x: any) => [x.framework_node_id, x]))
+
+  const fresh = rows.filter(r => !exByNode.has(r.framework_node_id))
+  let added = 0
+  if (fresh.length) {
+    const { data: ins, error } = await admin.from('evidence_anchors').insert(fresh).select('id')
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    added = (ins || []).length
+  }
+
+  /* القائمُ الذي اختلف نوعُه وحده — ورسالةُ الشاشة تُفرّق بين الحالين */
+  const flipIds = rows
+    .map(r => exByNode.get(r.framework_node_id))
+    .filter((x: any) => x && x.kind !== (whole ? 'implicit' : 'specific'))
+    .map((x: any) => x.id)
+  let changed = 0
+  if (flipIds.length) {
+    const { data: upd, error: uerr } = await admin.from('evidence_anchors')
+      .update({ kind: whole ? 'implicit' : 'specific' }).in('id', flipIds).select('id')
+    if (uerr) return NextResponse.json({ error: uerr.message }, { status: 500 })
+    changed = (upd || []).length
+  }
 
   /* ── أوّلُ مرساةٍ تُسنِد المالك (3.2) ──
      «مالكٌ واحد — فريق المعيار الرئيس **للمرساة التي دخل بها**» — فالمرساةُ
@@ -194,7 +222,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     req, userId: auth.user.id, schoolId,
     action: 'update', table: 'evidence_anchors', recordId: evidenceId,
     after: {
-      added: rows.length, sub: subCode, kind: whole ? 'implicit' : 'specific',
+      added, changed, sub: subCode, kind: whole ? 'implicit' : 'specific',
       ...(incoming ? { incoming: 'بانتظار تأكيد فريق ' + mainOf(subCode) } : {}),
       ...(reason ? { reason } : {}),
       ...(ownerSetTo ? { ownerTeamSetTo: ownerSetTo } : {}),
@@ -202,7 +230,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     },
   })
 
-  return NextResponse.json({ ok: true, added: rows.length, incoming })
+  return NextResponse.json({ ok: true, added, changed, incoming })
 }
 
 export async function DELETE(req: NextRequest, context: { params: Promise<{ evidenceId: string }> }) {

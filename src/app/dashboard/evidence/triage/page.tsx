@@ -160,7 +160,15 @@ export default function TriagePage() {
     const j = await res.json().catch(() => ({}))
     setAnchorBusy(false)
     if (!res.ok) { toast(j.error || 'تعذّر الإسناد', 'error'); return }
-    toast(j.incoming ? 'أُسند — وينتظر تأكيد فريقه المالك' : `أُسند (${j.added})`, 'success')
+    /* العددُ من القاعدة لا من الطلب — ولا يُقال «أُسند» لِما لم يُكتب */
+    const added = j.added || 0, changed = j.changed || 0
+    if (!added && !changed) {
+      toast('لا جديد — الإسناد قائمٌ على حاله', 'info')
+    } else {
+      const what = [added ? `أُسند (${added})` : '', changed ? `بُدِّل نوعُه (${changed})` : '']
+        .filter(Boolean).join(' · ')
+      toast(j.incoming ? `${what} — وينتظر تأكيد فريقه المالك` : what, 'success')
+    }
     setAnchoring(false); setSubCode(''); setPicked([]); setWhole(false)
     await load()
   }

@@ -240,7 +240,17 @@ export async function POST(req: NextRequest) {
     const anchors: any[] = [{
       evidence_id:       ev.id,
       framework_node_id: effSubNode,
-      kind:              reqRow && !(reqRow.indicator_ids || []).length ? 'implicit' : 'specific',
+      /* `effSubNode` معيارٌ فرعيّ دائماً (مفحوصٌ أعلاه: `level !== 3` يُردّ)،
+         و3.3 تجعل المستوى الثالث **تغطيةً ضمنيّة**: «يغطّي المعيار الفرعي
+         كاملاً». وكان الرفعُ المباشر العاديّ (`reqRow` فارغ) يُكتب `specific`
+         — ومخصوصٌ على معيارٍ فرعيّ مقولةٌ لا معنى لها في 3.3، ولا يقرأها
+         أحدٌ في مصفوفة التغطية (خليّةُ المؤشّر ترث الضمنيَّ وحده) فكان
+         الدليلُ يُقبل ولا يُغطّي شيئاً.
+         ويبقى `specific` حيث سُمّيت المؤشّراتُ في الطلب: فالمرساةُ على
+         المعيار الفرعي عندئذٍ موضعٌ لا دعوى تغطية، والتغطيةُ من مؤشّراتها
+         المسمّاة — ولو جُعلت ضمنيّةً لغطّت ما لم يطلبه طالبُها (حاجز
+         تضخيم الإسناد · 3.3). */
+      kind:              (reqRow?.indicator_ids || []).length ? 'specific' : 'implicit',
       confirm_status:    'confirmed',
       assigned_by:       reqRow?.requested_by || auth.user.id,
     }]
