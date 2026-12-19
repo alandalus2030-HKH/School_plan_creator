@@ -763,11 +763,17 @@ function EvidenceLog({ ev, onClose }: { ev: { id: string; name: string; code: st
               {entries.map(en => {
                 const spec = EVIDENCE_EVENTS[en.event as EvidenceEvent]
                 const Icon = LOG_ICONS[spec?.icon || 'Upload'] || Upload
+                /* مُشغِّل 101 يكتب `reassigned` لكلّ تبدّلٍ في المالك، و«من
+                   لا شيءٍ إلى فريق» ليس تحويلاً بل أوّلَ إسناد — فالوسم
+                   يُقرأ من `from_team` لا من اسم الواقعة وحده. */
+                const label = (en.event === 'reassigned' && !en.detail?.from_team)
+                  ? 'أُسنِد إلى فريقٍ مالك'
+                  : (spec?.label || en.event)
                 return (
                   <li key={en.id} className={`rounded-xl border px-3 py-2.5 ${TONE_CLS[spec?.tone || 'slate']}`}>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                       <span className="inline-flex"><Icon size={14} /></span>
-                      <span className="font-bold">{spec?.label || en.event}</span>
+                      <span className="font-bold">{label}</span>
                       {en.actor
                         ? <span>· {en.actor}</span>
                         : <span className="opacity-60">· مجهول الفاعل</span>}

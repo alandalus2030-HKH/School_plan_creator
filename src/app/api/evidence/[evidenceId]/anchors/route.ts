@@ -168,6 +168,27 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
     .upsert(rows, { onConflict: 'evidence_id,framework_node_id', ignoreDuplicates: true })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  /* ── أوّلُ مرساةٍ تُسنِد المالك (3.2) ──
+     «مالكٌ واحد — فريق المعيار الرئيس **للمرساة التي دخل بها**» — فالمرساةُ
+     تُنتج المالك. وكان الإسنادُ يُكتب ولا يُكتب معه مالك، فيبقى الدليلُ
+     بلا فريقٍ بعد أن صار له موضعٌ في الإطار. وثلاثةُ آثارٍ متلازمة:
+     حارسُ الملكيّة يُتخطّى (شرطُه `if (ev.owner_team_id)`) فيحكم عليه كلُّ
+     فارز · وكلُّ مرساةٍ تُحسب `confirmed` تلقائيّاً فلا إسنادَ وارد ·
+     فتدخل تغطيةَ فريقٍ لم يره — وهو نصُّ ما تحذّر منه 3.2.
+     ويُسند من 077 عند الإدراج إن كانت للدليل مهمّةٌ على عقدةٍ مرسَاة،
+     وهنا لمن دخل بلا ذلك. ولا يُمسّ مالكٌ قائم — فالتحويل بابه 101. */
+  let ownerSetTo: string | null = null
+  if (!ev.owner_team_id) {
+    const { data: ownTeam } = await admin.from('focus_teams')
+      .select('id').eq('school_id', schoolId).eq('standard_code', mainOf(subCode))
+      .eq('is_active', true).maybeSingle()
+    if (ownTeam?.id) {
+      const { error: oerr } = await admin.from('evidence')
+        .update({ owner_team_id: ownTeam.id }).eq('id', evidenceId)
+      if (!oerr) ownerSetTo = ownTeam.id
+    }
+  }
+
   const incoming = rows.some(r => r.confirm_status === 'pending')
   await recordAudit({
     req, userId: auth.user.id, schoolId,
@@ -176,6 +197,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ eviden
       added: rows.length, sub: subCode, kind: whole ? 'implicit' : 'specific',
       ...(incoming ? { incoming: 'بانتظار تأكيد فريق ' + mainOf(subCode) } : {}),
       ...(reason ? { reason } : {}),
+      ...(ownerSetTo ? { ownerTeamSetTo: ownerSetTo } : {}),
       ...(override ? { override: 'من خارج الفريق المالك' } : {}),
     },
   })
