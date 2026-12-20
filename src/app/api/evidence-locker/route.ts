@@ -100,10 +100,14 @@ export async function GET() {
      ما له `task_id` يُثرى بسياق الخطة، وما لا مهمّة له بمراسيه.
      ════════════════════════════════════════════════════════════ */
   const { data: evidenceRaw } = await admin.from('evidence')
-    .select('id, name, evidence_number, code, file_type, file_size, status, created_at, task_id, source, academic_year, document_date, evidence_type, reason_code, owner_team_id')
+    .select('id, name, evidence_number, code, file_type, file_size, status, created_at, task_id, source, academic_year, document_date, evidence_type, reason_code, owner_team_id, uploaded_by, reviewed_by')
     .eq('school_id', schoolId).is('deleted_at', null)
     .order('created_at', { ascending: false })
   const evidence = evidenceRaw || []
+
+  /* حقُّ الإخراج يُحسب في الخادم ويُرسَل محسوباً — فلا يُعيد المتصفّح
+     بناء القاعدة ولا يشيخ عنها (وهي عينُ «اشتقّ القيمة من مصدرها»). */
+  const canPurgeAny = me.is_super_admin || perms.includes('all') || perms.includes('purge_evidence')
   const evidenceIds = evidence.map((e: any) => e.id)
 
   /* المراسي في الإطار + الفرق المالكة */
@@ -195,6 +199,13 @@ export async function GET() {
          ليُسنده فريقُ التركيز بدل أن يبقى مقبولاً لا يغطّي شيئاً. */
       hasAnchor: meaningful.length > 0,
       looseAnchor: meaningful.length === 0 && anchors.length > 0,
+      /* ── المخرجان (3.3: «وإمّا يعود مسوّدة خارج المخزن») ──
+         سحبُ الرافع: ما دام **لم يحكم عليه غيرُه**. والمعتمدُ لا يُسحب
+         أصلاً، فلا أحد يقبل ما رفع — فحكمُه حتماً من غيره.
+         والإخراج: بصلاحيةٍ مفردة، ولا يمسّ معتمداً — نقضُ الحكم أوّلاً. */
+      canWithdraw: e.uploaded_by === auth.user.id
+                && (e.reviewed_by === null || e.reviewed_by === auth.user.id),
+      canPurge: canPurgeAny && e.status !== 'accepted',
       team: team ? { name: team.name_ar, standard: team.standard_code } : null,
     }
   })

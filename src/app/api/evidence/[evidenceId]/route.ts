@@ -255,3 +255,108 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
 
   return NextResponse.json({ ok: true })
 }
+
+/* ════════════════════════════════════════════════════════════════
+   DELETE — المخرجُ من المخزن (3.3)
+
+   «الدليل بلا مرساة دليلٌ تائه، فإمّا تبقى له مرساة **وإمّا يعود
+    مسوّدة خارج المخزن**» — وشقُّها الثاني لم يُبنَ، فبقي دليلٌ رُفع
+   بالخطأ من القناة المباشرة بلا مخرج: لا يُحذف (المنفذ لأدلّة المهامّ
+   وحدها)، ولا تُنزع مرساته (088)، ورفضُه يُبقيه حيّاً في المخزن
+   يُفسد كشفَ التكرار.
+
+   وبابان لا باب:
+   • **سحبُ الرافع** — ما دام **لم يحكم عليه غيرُه**. وهو تمامُ تماثلٍ
+     قائم: من لا يملك أن يَحكم لنفسه يملك أن يسحب نفسه قبل حكم غيره.
+     ورفضُه دليلَه بنفسه لا يُغلق النافذة — فالذي يُغلقها حكمُ الغير.
+   • **الإخراج** بصلاحية `purge_evidence` المفردة — للمحكوم عليه،
+     بسببٍ مكتوب. **ولا يمسّ معتمداً**: هويّتُه ثابتةٌ تُذكر في التقرير
+     (3.4)، فنقضُ الحكم أوّلاً ثمّ الإخراج.
+
+   والحذفُ **ناعمٌ لا صلب**: §6.5 «سجلٌّ لا يُمحى … والتخزين لا يبرّر
+   الحذف». فالصفُّ يبقى والملفّات تبقى، ويخرج من العرض ومن كشف التكرار
+   (استعلامُه يرشّح `deleted_at IS NULL`).
+   ════════════════════════════════════════════════════════════════ */
+export async function DELETE(req: NextRequest, context: { params: Promise<{ evidenceId: string }> }) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const { evidenceId } = await context.params
+  const ctx = await getContext(auth.user.id)
+  if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
+  const { admin, me, schoolId } = ctx
+
+  const body = await req.json().catch(() => ({}))
+  const reason = String(body?.reason || '').trim()
+
+  const { data: ev } = await admin.from('evidence')
+    .select('id, name, code, status, school_id, uploaded_by, reviewed_by, deleted_at')
+    .eq('id', evidenceId).maybeSingle()
+  if (!ev || ev.deleted_at) return NextResponse.json({ error: 'الدليل غير موجود' }, { status: 404 })
+  if (ev.school_id !== schoolId) {
+    return NextResponse.json({ error: 'الدليل خارج نطاق مدرستك' }, { status: 403 })
+  }
+
+  /* معتمدٌ لا يُمسّ — هويّتُه ثابتةٌ تُذكر في التقرير ومراسلات المقيّم (3.4) */
+  if (ev.status === 'accepted') {
+    return NextResponse.json({
+      error: `الدليل معتمدٌ وهويّته ${ev.code || '—'} — أعِد فتحه أوّلاً، فالحكمُ يُنقض قبل أن يخرج`,
+    }, { status: 409 })
+  }
+
+  const mine     = ev.uploaded_by === auth.user.id
+  const unjudged = ev.reviewed_by === null || ev.reviewed_by === auth.user.id
+  const { data: roleData } = await admin.from('roles').select('permissions').eq('code', me.role).maybeSingle()
+  const perms: string[] = Array.isArray(roleData?.permissions) ? roleData!.permissions : []
+  const canPurge = me.is_super_admin || perms.includes('all') || perms.includes('purge_evidence')
+
+  let mode: 'withdraw' | 'purge'
+  if (mine && unjudged)   mode = 'withdraw'
+  else if (canPurge)      mode = 'purge'
+  else if (mine)          return NextResponse.json(
+    { error: 'حُكم على دليلك — فسحبُه لم يعد لك، وإخراجُه لمن يملك إخراج المحكوم عليه' }, { status: 403 })
+  else                    return NextResponse.json(
+    { error: 'لا تملك إخراج هذا الدليل — سحبُه لرافعه قبل الحكم' }, { status: 403 })
+
+  /* الإخراج نقضٌ لحكمٍ قائم، فله ما لإعادة الفتح: سببٌ مكتوب (3.3) */
+  if (mode === 'purge' && !reason) {
+    return NextResponse.json(
+      { error: 'إخراج دليلٍ من المخزن يلزمه سببٌ مكتوب (3.3)' }, { status: 400 })
+  }
+
+  /* ── الشرطُ في الكتابة لا في الشاشة ──
+     لو ضُغط «اسحب» في اللحظة التي يُقبل فيها الدليل، فالذي يفصل شرطُ
+     الصفّ نفسه. ويُقاس بـ`.select()`: تحديثٌ لا يُطابق صفّاً **ناجحٌ**
+     في Postgres، فالصمتُ ليس نجاحاً. */
+  let q = admin.from('evidence')
+    .update({ deleted_at: new Date().toISOString(), changed_by: auth.user.id, ...(reason ? { change_reason: reason } : {}) })
+    .eq('id', evidenceId).eq('school_id', schoolId).is('deleted_at', null)
+  if (mode === 'withdraw') q = q.eq('status', ev.status).or(`reviewed_by.is.null,reviewed_by.eq.${auth.user.id}`)
+  else                     q = q.neq('status', 'accepted')
+  const { data: rows, error } = await q.select('id')
+  if (error)        return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!rows?.length) return NextResponse.json(
+    { error: 'تبدّلت حالة الدليل قبل أن يخرج — أعِد تحميل الخزانة' }, { status: 409 })
+
+  await recordAudit({
+    req, userId: auth.user.id, schoolId,
+    action: mode === 'withdraw' ? 'evidence_withdrawn' : 'evidence_purged',
+    table: 'evidence', recordId: evidenceId,
+    before: { status: ev.status, name: ev.name, code: ev.code || null },
+    after: { deleted: true, ...(reason ? { reason } : {}) },
+  })
+
+  /* إخراجُ دليلِ غيرِك يصله — فلا يُفقَد دليلٌ بلا خبر */
+  if (mode === 'purge' && ev.uploaded_by && ev.uploaded_by !== auth.user.id) {
+    const { data: pref } = await admin.from('profiles')
+      .select('notif_enabled, notif_inapp').eq('id', ev.uploaded_by).maybeSingle()
+    if (pref?.notif_enabled !== false && pref?.notif_inapp !== false) {
+      await admin.from('notifications').insert({
+        recipient_id: ev.uploaded_by, sender_id: auth.user.id, type: 'evidence_status',
+        title: `أُخرج دليلك من المخزن: ${ev.name}`,
+        body: `السبب: ${reason}`, link: '/dashboard/evidence', is_read: false, send_email: false,
+      })
+    }
+  }
+
+  return NextResponse.json({ ok: true, mode })
+}

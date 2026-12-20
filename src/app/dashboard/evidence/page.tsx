@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { FolderOpen, Loader2, Paperclip, BadgeCheck, AlertTriangle, Search, ListChecks, ShieldCheck,
   Printer, Link2, FileDown, FilterX, Image, FileText, FileSpreadsheet, Video, File, ClipboardList, Plus, Users, RefreshCw, Inbox, FileStack, FileQuestion, History, X,
   Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, Fingerprint, Undo2, EyeOff, LayoutGrid,
-  UsersRound } from 'lucide-react'
+  UsersRound, Trash2 } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
 import { EVIDENCE_EVENTS, FIELD_LABELS, type EvidenceEvent } from '@/lib/evidenceLog'
 import { usePermissions } from '@/lib/PermissionsContext'
@@ -31,6 +31,9 @@ type Ev = {
   /* له صفُّ مرساةٍ، لكنّه فوق المعيار الفرعي فلا يدخل التغطية */
   looseAnchor?: boolean
   team: { name: string; standard: string } | null
+  /* المخرجان — يُحسبان في الخادم ويصلان محسوبين (3.3) */
+  canWithdraw?: boolean
+  canPurge?: boolean
 }
 type Std = { code: string | null; name: string; plan: string; department: string | null; total: number; covered: number; without: { id: string; name_ar: string }[] }
 
@@ -233,6 +236,31 @@ export default function EvidenceLockerPage() {
     setEvidence(prev => prev.map(e => e.id === reopen.id ? { ...e, status: 'pending' } : e))
     toast('أُعيد الدليل إلى طابور الفرز وأُبلغ رافعه', 'success')
     setReopen(null); setNeedsTask(false); setReason(''); setTaskAction('')
+  }
+
+  /* ── المخرجُ من المخزن (3.3) ──
+     سحبٌ لرافعه قبل حكم غيره، أو إخراجٌ بصلاحيةٍ مفردة بسببٍ مكتوب.
+     والحقُّ محسوبٌ في الخادم (`canWithdraw` / `canPurge`) — وهنا عرضُه
+     وحده، والحارسُ الحقيقيّ في المنفذ. */
+  const [drop,     setDrop]     = useState<Ev | null>(null)
+  const [dropWhy,  setDropWhy]  = useState('')
+  const [dropping, setDropping] = useState(false)
+  const dropIsPurge = !!drop && !drop.canWithdraw
+
+  const doDrop = async () => {
+    if (!drop || dropping) return
+    if (dropIsPurge && !dropWhy.trim()) return
+    setDropping(true)
+    const res = await fetch(`/api/evidence/${drop.id}`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: dropWhy.trim() || undefined }),
+    })
+    const j = await res.json().catch(() => ({}))
+    setDropping(false)
+    if (!res.ok) { toast(j.error || 'تعذّر إخراج الدليل', 'error'); return }
+    setEvidence(prev => prev.filter(x => x.id !== drop.id))
+    toast(j.mode === 'purge' ? 'أُخرج الدليل من المخزن وأُبلغ رافعه' : 'سُحب الدليل من المخزن', 'success')
+    setDrop(null); setDropWhy('')
   }
 
   if (loading) return <div className="flex items-center justify-center h-64"><Loader2 size={28} className="animate-spin text-violet-500" /></div>
@@ -500,6 +528,16 @@ export default function EvidenceLockerPage() {
                         </button>
                       )
                     )}
+                    {/* ── المخرج (3.3) ── سحبٌ لرافعه قبل حكم غيره، أو إخراجٌ بصلاحية */}
+                    {(e.canWithdraw || e.canPurge) && (
+                      <button onClick={() => { setDrop(e); setDropWhy('') }}
+                        title={e.canWithdraw
+                          ? 'اسحبه من المخزن — ما دام لم يحكم عليه غيرك'
+                          : 'أخرِجه من المخزن — يلزمه سببٌ مكتوب'}
+                        className="inline-flex items-center justify-center w-8 h-8 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                        <Trash2 size={15} />
+                      </button>
+                    )}
                     {/* سجلّ الدليل — «كيف صار إلى هنا» (9.3) */}
                     <button onClick={() => setLogOf({ id: e.id, name: e.name, code: e.code })}
                       title="سجلّ الدليل — من رفعه ومتى، ومن قبله، وما تغيّر بعد القبول"
@@ -632,6 +670,54 @@ export default function EvidenceLockerPage() {
                 <span>إعادة الفتح</span>
               </button>
               <button onClick={() => { setReopen(null); setNeedsTask(false) }} disabled={reopening}
+                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm">إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ════ المخرجُ من المخزن (3.3) ════
+          «فإمّا تبقى له مرساة وإمّا يعود مسوّدة خارج المخزن» */}
+      {drop && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+             onClick={() => !dropping && setDrop(null)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-5 space-y-3"
+               onClick={ev => ev.stopPropagation()}>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex text-red-500"><Trash2 size={18} /></span>
+              <p className="font-bold text-slate-800 text-sm">
+                {dropIsPurge ? 'إخراج الدليل من المخزن' : 'سحبُ الدليل من المخزن'}
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              <strong>{drop.name}</strong>
+              {drop.code && <span className="font-mono text-slate-400"> · {drop.code}</span>}
+            </p>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <p className="text-[11px] text-amber-900 leading-relaxed">
+                {dropIsPurge
+                  ? 'يخرج من الخزانة ومن كشف التكرار. والسجلّ لا يُمحى: الصفّ والملفّات تبقى، وتُسجَّل الواقعة باسمك وسببها — ويصل رافعَه خبرُها.'
+                  : 'يخرج من الخزانة ومن كشف التكرار، وتبقى ملفّاته محفوظة. ولك ذلك ما دام لم يحكم عليه غيرُك — فإن حُكم عليه أُغلق البابُ.'}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                {dropIsPurge ? 'سبب الإخراج — إلزاميّ ويُسجَّل' : 'السبب (اختياريّ)'}
+              </label>
+              <textarea value={dropWhy} onChange={ev => setDropWhy(ev.target.value.slice(0, 300))} rows={2} autoFocus
+                placeholder="مثال: رُفع بالخطأ · ملفّ تجربة · نسخةٌ مكرّرة"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-red-300" />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button onClick={doDrop} disabled={dropping || (dropIsPurge && !dropWhy.trim())}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-600 text-white text-sm font-bold disabled:opacity-40">
+                <span className="inline-flex">{dropping ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}</span>
+                <span>{dropIsPurge ? 'أخرِجه' : 'اسحبه'}</span>
+              </button>
+              <button onClick={() => setDrop(null)} disabled={dropping}
                 className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm">إلغاء</button>
             </div>
           </div>
@@ -823,6 +909,7 @@ function EvidenceLog({ ev, onClose }: { ev: { id: string; name: string; code: st
           )}
         </div>
       </div>
+
     </div>
   )
 }

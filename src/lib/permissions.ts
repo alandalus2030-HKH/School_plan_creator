@@ -27,6 +27,11 @@ export const ALL_PERMISSIONS = [
   // §10: «منسّق الجودة — الطوابير كلّها». ومن سواه محكومٌ بفريقه (3.2)،
   // ومن مُنحها مرّ ويُسجَّل تجاوزُه باسمه في سجلّ التدقيق (102).
   { code: 'judge_any_queue',       label: 'الحكم في الطوابير كلّها',   icon: 'ShieldAlert'    },
+  /* §3.3: «فإمّا تبقى له مرساة وإمّا يعود مسوّدة خارج المخزن» — والشقّ
+     الثاني لم يُبنَ، فبقي المحكومُ عليه بلا مخرج. وهي صلاحيةٌ **مفردةٌ
+     باسمها** لا تُطوى في غيرها ولا تُعلَّق على اسم دور (101 · 102).
+     ولا تمسّ معتمداً: نقضُ الحكم أوّلاً ثمّ الإخراج. */
+  { code: 'purge_evidence',        label: 'إخراج دليلٍ محكومٍ عليه من المخزن', icon: 'Eraser' },
   // المتابعة والتقارير
   { code: 'view_reports',          label: 'عرض التقارير',              icon: 'ChartNoAxesColumn' },
   { code: 'view_aggregate',        label: 'عرض لوحة التجميع',          icon: 'Layers'         },
@@ -50,7 +55,7 @@ export const PERMISSION_GROUPS: { title: string; codes: string[] }[] = [
   { title: 'الخطط',                 codes: ['view_plans', 'manage_plans', 'approve_plans', 'freeze_plans', 'delete_plans'] },
   { title: 'المهام',                codes: ['manage_tasks', 'view_tasks', 'rate_tasks'] },
   { title: 'الأدلة',                codes: ['manage_evidence', 'review_evidence', 'view_evidence'] },
-  { title: 'مخزن الاعتماد',         codes: ['triage_evidence', 'accept_evidence', 'judge_any_queue'] },
+  { title: 'مخزن الاعتماد',         codes: ['triage_evidence', 'accept_evidence', 'judge_any_queue', 'purge_evidence'] },
   { title: 'المتابعة والتقارير',    codes: ['view_reports', 'view_aggregate'] },
   { title: 'الاجتماعات',            codes: ['manage_meetings'] },
   { title: 'الأوسمة',               codes: ['manage_badges', 'grant_badges'] },
