@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { BLOCKER_ANCHOR, BLOCKER_YEAR } from '@/lib/evidence-guards'
 
 /**
  * GET /api/evidence/queue — طابور الفرز (الوثيقة 3.2 · 3.6)
@@ -117,8 +118,8 @@ export async function GET() {
          مؤشّر يشهد الدليل — ويطابق هذا حارس 088 في القاعدة. */
       blockers: [
         anc.some((a: any) => a.confirm_status === 'confirmed' && (a.level === 3 || a.level === 4))
-          ? null : 'بلا مرساة دالّة — حدِّد ما يغطّيه',
-        /^\d{4}-\d{4}$/.test(e.academic_year || '') ? null : 'بلا عامٍ منسوب',
+          ? null : BLOCKER_ANCHOR,
+        /^\d{4}-\d{4}$/.test(e.academic_year || '') ? null : BLOCKER_YEAR,
       ].filter(Boolean),
       isMine: e.uploaded_by === auth.user.id,
     }

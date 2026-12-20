@@ -18,6 +18,7 @@ import { Loader2, ShieldCheck, AlertTriangle, Check, X, SkipForward, SkipBack, U
   FileText, ExternalLink, Clock, Inbox, Plus, Lock } from 'lucide-react'
 import { fetchFrameworkLevel, fetchSubStandards, type AspectLabels, type FrameworkNode } from '@/lib/framework'
 import { academicYearOptions, currentAcademicYear, inTransitionWindow } from '@/lib/dates'
+import { BLOCKER_YEAR } from '@/lib/evidence-guards'
 import SubStandardOptions, { ChosenSubStandard } from '@/components/SubStandardOptions'
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
@@ -137,7 +138,11 @@ export default function TriagePage() {
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) { toast(j.error || 'تعذّر حفظ العام', 'error'); return }
-      setItems(list => list.map(x => x.id === cur.id ? { ...x, academic_year: y } : x))
+      /* الحاجزُ يُسقَط مع القيمة التي يقوم عليها — وإلّا أنذر بما زال
+         (والنصُّ من `evidence-guards` لا منسوخاً، فالخادمُ يشرب منه) */
+      setItems(list => list.map(x => x.id === cur.id
+        ? { ...x, academic_year: y, blockers: x.blockers.filter(b => b !== BLOCKER_YEAR) }
+        : x))
       toast(j.changed ? `العام المنسوب: ${y}` : 'لا جديد — العام على حاله', j.changed ? 'success' : 'info')
     } finally { setYearBusy(false) }
   }, [cur, yearBusy])
