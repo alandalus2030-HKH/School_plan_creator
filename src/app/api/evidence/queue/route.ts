@@ -57,7 +57,7 @@ export async function GET() {
   /* المراسي بأسمائها — ليحكم الفارز على ما يغطّيه الدليل لا على معرّفات */
   const { data: anchors } = ids.length
     ? await admin.from('evidence_anchors')
-        .select('evidence_id, framework_node_id, kind, confirm_status').in('evidence_id', ids)
+        .select('id, evidence_id, framework_node_id, kind, confirm_status').in('evidence_id', ids)
     : { data: [] as any[] }
   const fIds = [...new Set((anchors || []).map((a: any) => a.framework_node_id))]
   const { data: fNodes } = fIds.length

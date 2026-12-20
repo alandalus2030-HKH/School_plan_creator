@@ -260,11 +260,21 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ evid
     if (!member && !anyQueue) return NextResponse.json({ error: 'الإسناد لعضو الفريق المالك' }, { status: 403 })
   }
 
+  /* يُقبل المعرّفان: هويّةُ صفّ المرساة، أو هويّةُ عقدة الإطار — فالزوج
+     (دليل · عقدة) فريدٌ في القاعدة فلا لبس. وبه تعمل التبويبةُ المفتوحة
+     قبل النشر كالتي بعده، ولا تنكسر واجهةٌ ترسل شكلاً أقدم للحمولة. */
+  const { data: row } = await admin.from('evidence_anchors')
+    .select('id').eq('evidence_id', evidenceId)
+    .or(`id.eq.${anchorId},framework_node_id.eq.${anchorId}`).maybeSingle()
+  if (!row) {
+    return NextResponse.json({ error: 'لم يُعثر على هذا الإسناد على الدليل' }, { status: 404 })
+  }
+
   /* حارس «لا يُحذف آخر إسناد» في القاعدة (088) — ورسالته تصل كما هي.
      ويُقرأ المحذوفُ بـ`.select()`: فحذفٌ لا يُطابق صفّاً **لا يُخطئ** في
      Postgres، فكان المنفذ يردّ `ok` وقد حُذف صفرٌ من الصفوف. */
   const { data: gone, error } = await admin.from('evidence_anchors')
-    .delete().eq('id', anchorId).eq('evidence_id', evidenceId).select('id')
+    .delete().eq('id', row.id).eq('evidence_id', evidenceId).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 409 })
   if (!gone || !gone.length) {
     return NextResponse.json({ error: 'لم يُعثر على هذا الإسناد على الدليل' }, { status: 404 })
