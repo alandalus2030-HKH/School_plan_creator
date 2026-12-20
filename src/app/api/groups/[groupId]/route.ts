@@ -87,8 +87,13 @@ export async function DELETE(
     .update({ is_group_owner: false, owned_group_id: null })
     .eq('owned_group_id', groupId)
 
-  const { error } = await admin.from('school_groups').delete().eq('id', groupId)
+  /* ولا فحصَ وجودٍ قبلها — فيُردّ «حُذفت» لمجموعةٍ لا وجود لها */
+  const { data: gone, error } = await admin.from('school_groups')
+    .delete().eq('id', groupId).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!gone || !gone.length) {
+    return NextResponse.json({ error: 'المجموعة غير موجودة' }, { status: 404 })
+  }
   await recordAudit({ req, userId: auth.user.id, schoolId: null, action: 'delete', table: 'school_groups', recordId: groupId })
   return NextResponse.json({ ok: true })
 }

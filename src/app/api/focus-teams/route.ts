@@ -84,9 +84,14 @@ export async function POST(req: NextRequest) {
       .upsert({ team_id: teamId, profile_id: profileId, role_in_team: 'member' }, { onConflict: 'team_id,profile_id' })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   } else if (action === 'remove') {
-    const { error } = await admin.from('focus_team_members')
-      .delete().eq('team_id', teamId).eq('profile_id', profileId)
+    /* الفريقُ والعضو ثبت أنّهما من مدرستنا، **ولم يثبت أنّ بينهما عضويّة**
+       — وحذفٌ لا يُطابق صفّاً لا يُخطئ، فيُردّ «أُخرج» ولم يُخرج أحد. */
+    const { data: gone, error } = await admin.from('focus_team_members')
+      .delete().eq('team_id', teamId).eq('profile_id', profileId).select('profile_id')
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (!gone || !gone.length) {
+      return NextResponse.json({ error: 'هذا العضو ليس في الفريق' }, { status: 404 })
+    }
     /* ولا يبقى قائداً من خرج */
     await admin.from('focus_teams').update({ lead_id: null }).eq('id', teamId).eq('lead_id', profileId)
   } else {
