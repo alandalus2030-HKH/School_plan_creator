@@ -309,3 +309,76 @@ export async function PATCH(req: NextRequest) {
 
   return NextResponse.json({ ok: true })
 }
+
+/* ════════════════════════════════════════════════════════════════
+   DELETE — إهمالُ دفعةٍ قيد التهيئة
+
+   القاعدة تعرّف الحالة منذ 089 (`CHECK status IN ('staging','sent',
+   'discarded')`)، **وحارسُ الإرسال نفسُه يشير إليها بلسانه**: «لا صفوف
+   في الدفعة — أضِف ملفّات **أو أهملها**». ولم يكن لها بابٌ في شاشةٍ
+   ولا منفذ — فدفعةٌ تُفتح بالخطأ تبقى أبداً، **وملفّاتُها في التخزين
+   تأكل من الباقة** التي يحرسها §16 («الامتلاء المفاجئ هو الخطر
+   الحقيقيّ»)، وهي لم تدخل المخزن ولن تدخله.
+
+   فتُوسَم `discarded` ويبقى صفُّها وصفوفُ ورقتها **أثراً**: من فتحها
+   ومتى وبكم ملفّ. **وتُحذف ملفّاتُها من التخزين** — وليس هذا محوَ
+   سجلّ: §6.5 تحمي الأدلة والسجلّات، وهذه ملفّاتٌ لم تصر دليلاً قطّ.
+   ════════════════════════════════════════════════════════════════ */
+function storagePathOf(url: string): string | null {
+  try {
+    const m = new URL(url).pathname
+      .match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/(.+)$/)
+    return m && m[1] === BUCKET ? decodeURIComponent(m[2]) : null
+  } catch { return null }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const ctx = await ctxOf(auth.user.id)
+  if (!ctx?.schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
+  const { admin, schoolId, can } = ctx
+  if (!can('manage_evidence')) return NextResponse.json({ error: 'لا تملك صلاحية رفع الأدلة' }, { status: 403 })
+
+  const { batchId } = await req.json().catch(() => ({} as any))
+  if (!batchId) return NextResponse.json({ error: 'أيُّ دفعة؟' }, { status: 400 })
+
+  const { data: batch } = await admin.from('evidence_batches')
+    .select('id, status, school_id').eq('id', batchId).eq('school_id', schoolId).maybeSingle()
+  if (!batch) return NextResponse.json({ error: 'الدفعة غير موجودة' }, { status: 404 })
+  /* المُرسَلةُ صارت أدلّةً في المخزن — فإهمالُها لا معنى له، وبابُ
+     إخراج ما أُرسل هو سحبُ الدليل أو إخراجُه (3.3). */
+  if (batch.status !== 'staging') {
+    return NextResponse.json({ error: 'لا تُهمَل إلا دفعةٌ قيد التهيئة' }, { status: 409 })
+  }
+
+  const { data: rows } = await admin.from('evidence_batch_items')
+    .select('id, file_url').eq('batch_id', batchId)
+  const paths = (rows || []).map((r: any) => storagePathOf(r.file_url || '')).filter(Boolean) as string[]
+
+  /* ── الوسمُ أوّلاً ثمّ الملفّات ──
+     لو حُذفت الملفّات ثمّ أخفق الوسم لبقيت دفعةٌ «قيد التهيئة» بروابط
+     ميّتة — وهو أسوأ من ملفّاتٍ تبقى. فالترتيب: ما لا يُسترجع أخيراً. */
+  const { data: upd, error } = await admin.from('evidence_batches')
+    .update({ status: 'discarded' }).eq('id', batchId).eq('school_id', schoolId)
+    .eq('status', 'staging').select('id')
+  if (error)        return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!upd?.length) return NextResponse.json(
+    { error: 'تبدّلت حال الدفعة قبل أن تُهمَل — أعِد التحميل' }, { status: 409 })
+
+  let removed = 0
+  if (paths.length) {
+    const { error: rmErr } = await admin.storage.from(BUCKET).remove(paths)
+    if (rmErr) console.error('[batch:discard] storage remove failed:', rmErr.message)
+    else removed = paths.length
+  }
+
+  await recordAudit({
+    req, userId: auth.user.id, schoolId,
+    action: 'batch_discarded', table: 'evidence_batches', recordId: batchId,
+    before: { status: 'staging', items: rows?.length || 0 },
+    after: { status: 'discarded', filesRemoved: removed },
+  })
+
+  return NextResponse.json({ ok: true, items: rows?.length || 0, filesRemoved: removed })
+}

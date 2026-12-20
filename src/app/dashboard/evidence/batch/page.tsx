@@ -126,6 +126,26 @@ export default function BatchPage() {
                       && selRows.every(i => i.merge_group) && selRows.length === items.filter(i => i.merge_group === [...selGroups][0]).length
   const selHasMerged   = selRows.some(i => i.merge_group)
 
+  /* ── إهمالُ دفعة (089: `discarded`) ──
+     الفعلُ لا يُسترجع: الملفّات تُحذف من التخزين. فيُسأل سؤالاً يُسمّي
+     العدد ويقول إنّه لا رجعة فيه — ولا يُكتفى بزرّ أحمر. */
+  const discardBatch = async (b: { id: string; items: number }) => {
+    const ok = window.confirm(
+      `تُهمَل هذه الدفعة و${b.items === 1 ? 'يُحذف ملفّها' : `تُحذف ملفّاتها الـ${b.items}`} من التخزين — ولا رجعة.\n`
+      + 'ولم تدخل المخزن قطّ، فلا دليلَ يُمسّ. ويبقى أثرُها في السجلّ.')
+    if (!ok) return
+    setBusy(true)
+    const res = await fetch('/api/evidence/batches', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ batchId: b.id }),
+    })
+    const j = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) { toast(j.error || 'تعذّر إهمال الدفعة', 'error'); return }
+    toast(`أُهملت الدفعة — حُذف ${j.filesRemoved} ملفّاً من التخزين`, 'success')
+    await loadList()
+  }
+
   /* ── اليتيمُ بعد النقل ──
      الملفّ جزءٌ من **دليلٍ واحد** لا أكثر، فنقلُه إلى مجموعةٍ جديدة
      يُخرجه من القديمة حتماً. وقد يبقى في القديمة عضوٌ وحيد — **وملفٌّ
@@ -271,19 +291,29 @@ export default function BatchPage() {
           ) : batches.length > 0 && (
             <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
               {batches.map(b => (
-                <button key={b.id} onClick={() => openBatch(b.id)}
-                  className="w-full text-right p-3.5 hover:bg-slate-50 flex items-center gap-3">
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full ${
-                    b.status === 'staging' ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                    : b.status === 'sent'  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-slate-100 text-slate-500'}`}>
-                    {b.status === 'staging' ? 'قيد التهيئة' : b.status === 'sent' ? 'أُرسلت' : 'مُهملة'}
-                  </span>
-                  <span className="text-sm text-slate-700">{b.items} ملفّاً</span>
-                  <span className="text-[11px] text-slate-400 ms-auto">
-                    {new Date(b.created_at).toLocaleDateString('ar-QA')}
-                  </span>
-                </button>
+                <div key={b.id} className="w-full p-3.5 hover:bg-slate-50 flex items-center gap-3">
+                  <button onClick={() => openBatch(b.id)}
+                    className="flex-1 text-right flex items-center gap-3">
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full ${
+                      b.status === 'staging' ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : b.status === 'sent'  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-slate-100 text-slate-500'}`}>
+                      {b.status === 'staging' ? 'قيد التهيئة' : b.status === 'sent' ? 'أُرسلت' : 'مُهملة'}
+                    </span>
+                    <span className="text-sm text-slate-700">{b.items} ملفّاً</span>
+                    <span className="text-[11px] text-slate-400 ms-auto">
+                      {new Date(b.created_at).toLocaleDateString('ar-QA')}
+                    </span>
+                  </button>
+                  {/* عكسُ الفتح — 089 تعرّف `discarded` وحارسُها يقول «أو أهملها» */}
+                  {b.status === 'staging' && (
+                    <button onClick={() => discardBatch(b)} disabled={busy}
+                      title="تُهمَل الدفعة وتُحذف ملفّاتها من التخزين — ولا رجعة"
+                      className="inline-flex items-center justify-center w-8 h-8 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-40">
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}
