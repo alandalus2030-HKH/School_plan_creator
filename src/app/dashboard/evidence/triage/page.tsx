@@ -348,7 +348,18 @@ export default function TriagePage() {
                       /* المخصوص أخضر · الضمنيّ بلونٍ مختلف كما تنصّ 3.3 ·
                          والوارد بانتظار تأكيد فريقه فلا يُحتسب (3.2) */
                       const pend = a.confirm_status !== 'confirmed'
+                      /* ── ما يُعرَض ولا يُحتسب يُقال إنه كذلك ──
+                         خليّةُ المؤشّر في المصفوفة تقرأ المخصوصَ على **المؤشّر**
+                         (المستوى 4) والضمنيَّ على **معياره الفرعي** (المستوى 3)
+                         ولا تقرأ سواهما. فمرساةُ الدخول المخصوصة على معيارٍ فرعيّ
+                         — ومثلُها المرساةُ الفضفاضة على معيارٍ رئيسٍ أو جانب —
+                         **موضعٌ لا دعوى تغطية**: منها يُشتقّ الفريقُ المالك (3.2)
+                         ولا ترفع نسبةً. وكانت تُعرَض خضراءَ كالمحسوبة سواءً،
+                         فتقول البطاقةُ «يغطّي» وتقول المصفوفةُ غيرَه — وتناقضُ
+                         شاشتين أخفى من عطبٍ ظاهر. */
+                      const inert = !pend && !(a.level === 4 || (a.level === 3 && a.kind === 'implicit'))
                       const cls  = pend ? 'bg-slate-50 border-slate-200 text-slate-500'
+                                 : inert ? 'bg-slate-50 border-slate-300 border-dashed text-slate-600'
                                  : a.kind === 'implicit' ? 'bg-sky-50 border-sky-200 text-sky-800'
                                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                       return (
@@ -356,6 +367,7 @@ export default function TriagePage() {
                           <span className="font-mono ms-1">{a.code}</span>
                           <span>{a.name.slice(0, 44)}</span>
                           {a.kind === 'implicit' && <span className="ms-1 text-[10px]">· كامل المعيار</span>}
+                          {inert && <span className="ms-1 text-[10px]">· موضعٌ لا تغطية</span>}
                           {pend && <span className="ms-1 text-[10px]">· بانتظار تأكيد فريقه</span>}
                           <button onClick={() => dropAnchor(a)} title="احذف هذه المرساة"
                             className="ms-1 opacity-40 hover:opacity-100 align-middle">
