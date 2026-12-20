@@ -126,15 +126,42 @@ export default function BatchPage() {
                       && selRows.every(i => i.merge_group) && selRows.length === items.filter(i => i.merge_group === [...selGroups][0]).length
   const selHasMerged   = selRows.some(i => i.merge_group)
 
+  /* ── اليتيمُ بعد النقل ──
+     الملفّ جزءٌ من **دليلٍ واحد** لا أكثر، فنقلُه إلى مجموعةٍ جديدة
+     يُخرجه من القديمة حتماً. وقد يبقى في القديمة عضوٌ وحيد — **وملفٌّ
+     واحدٌ ليس دمجاً**، فيُفرَّغ في القاعدة لا في العرض وحده، وإلّا
+     بقي في البيانات وسمٌ لا معنى له تُخفيه الشاشة. */
+  const orphansAfter = (movingIds: string[]) => {
+    const moving = new Set(movingIds)
+    const touched = new Set(live.filter(i => moving.has(i.id) && i.merge_group).map(i => i.merge_group as number))
+    const out: string[] = []
+    touched.forEach(g => {
+      const rest = live.filter(i => i.merge_group === g && !moving.has(i.id))
+      if (rest.length === 1) out.push(rest[0].id)
+    })
+    return out
+  }
+
   const mergeSelected = async () => {
     if (sel.length < 2) return
     /* دمجُ المدموج لا يحرق رقماً — وإلّا قُرئ الرقمُ عدّاداً وليس عدّاداً.
        فما كان مجموعةً واحدةً بعينها لا شيء يقع عليه. */
     if (selAllOneGroup) { toast('هذه مدموجةٌ بالفعل — ولا جديد', 'info'); return }
+    /* يُقاس **قبل** الكتابة: بعدها تتبدّل القائمة فيضيع ما كان */
+    const pulled  = selRows.filter(i => i.merge_group)
+    const from    = new Set(pulled.map(i => i.merge_group as number)).size
+    const orphans = orphansAfter(sel)
     /* مجموعةٌ جديدة برقمٍ لم يُستعمل — والدمج قبل القبول حتماً (3.4) */
     const used = items.map(i => i.merge_group ?? 0)
     await patch(sel, { merge_group: Math.max(0, ...used) + 1 })
-    toast(`دُمج ${sel.length} ملفّات في دليلٍ واحد`, 'success')
+    if (orphans.length) await patch(orphans, { merge_group: null })
+    /* والرسالةُ تُسمّي الأثر: الدمجُ الجديد قد يكسر دمجاً قائماً، ومن
+       لا يُنبَّه لا يلاحظ — فالفعلُ مشروعٌ وأثرُه يُبيَّن. */
+    toast(
+      `دُمج ${sel.length} ملفّات في دليلٍ واحد`
+      + (pulled.length ? ` — وخرج ${pulled.length} من ${from} مجموعةٍ سابقة` : '')
+      + (orphans.length ? `، فعاد ${orphans.length} دليلاً مستقلّاً` : ''),
+      'success')
   }
 
   /* ── فكُّ الدمج ──
@@ -143,9 +170,13 @@ export default function BatchPage() {
      الموضع الوحيد الذي يقبل الرجوع. */
   const unmergeSelected = async () => {
     if (!selHasMerged) return
-    const ids = selRows.filter(i => i.merge_group).map(i => i.id)
-    await patch(ids, { merge_group: null })
-    toast(`فُكّ دمجُ ${ids.length} ملفّات — كلٌّ دليلٌ مستقلّ`, 'success')
+    const ids     = selRows.filter(i => i.merge_group).map(i => i.id)
+    const orphans = orphansAfter(ids)        // ومن بقي وحده في مجموعته يخرج معهم
+    await patch([...ids, ...orphans], { merge_group: null })
+    toast(
+      `فُكّ دمجُ ${ids.length} ملفّات`
+      + (orphans.length ? ` — ومعها ${orphans.length} بقي وحده في مجموعته` : '')
+      + ' — كلٌّ دليلٌ مستقلّ', 'success')
   }
 
   const send = async () => {
