@@ -14,7 +14,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import Link from 'next/link'
-import { Loader2, Upload, Inbox, Send, Trash2, Check, AlertTriangle, Merge, X, FileStack, HardDrive } from 'lucide-react'
+import { Loader2, Upload, Inbox, Send, Trash2, Check, AlertTriangle, Merge, X, FileStack, HardDrive, Split } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
 import { usePermissions } from '@/lib/PermissionsContext'
@@ -119,12 +119,33 @@ export default function BatchPage() {
     await openBatch(batch.id)
   }
 
+  /* المحدَّدون: أمدموجون في مجموعةٍ واحدة بعينها؟ وهل فيهم مدموجٌ أصلاً؟ */
+  const selRows   = useMemo(() => items.filter(i => sel.includes(i.id)), [items, sel])
+  const selGroups = useMemo(() => new Set(selRows.map(i => i.merge_group).filter(Boolean)), [selRows])
+  const selAllOneGroup = sel.length >= 2 && selGroups.size === 1
+                      && selRows.every(i => i.merge_group) && selRows.length === items.filter(i => i.merge_group === [...selGroups][0]).length
+  const selHasMerged   = selRows.some(i => i.merge_group)
+
   const mergeSelected = async () => {
     if (sel.length < 2) return
+    /* دمجُ المدموج لا يحرق رقماً — وإلّا قُرئ الرقمُ عدّاداً وليس عدّاداً.
+       فما كان مجموعةً واحدةً بعينها لا شيء يقع عليه. */
+    if (selAllOneGroup) { toast('هذه مدموجةٌ بالفعل — ولا جديد', 'info'); return }
     /* مجموعةٌ جديدة برقمٍ لم يُستعمل — والدمج قبل القبول حتماً (3.4) */
     const used = items.map(i => i.merge_group ?? 0)
     await patch(sel, { merge_group: Math.max(0, ...used) + 1 })
     toast(`دُمج ${sel.length} ملفّات في دليلٍ واحد`, 'success')
+  }
+
+  /* ── فكُّ الدمج ──
+     §3.6 تجعل الدمج «قبل القبول حتماً» وورقةَ التهيئة موضعَ التصحيح —
+     فما يُدمج فيها يجب أن يُفَكّ فيها، وإلّا كان فعلاً بلا عكس في
+     الموضع الوحيد الذي يقبل الرجوع. */
+  const unmergeSelected = async () => {
+    if (!selHasMerged) return
+    const ids = selRows.filter(i => i.merge_group).map(i => i.id)
+    await patch(ids, { merge_group: null })
+    toast(`فُكّ دمجُ ${ids.length} ملفّات — كلٌّ دليلٌ مستقلّ`, 'success')
   }
 
   const send = async () => {
@@ -144,6 +165,19 @@ export default function BatchPage() {
   const live     = useMemo(() => items.filter(i => !i.dropped), [items])
   const blocked  = useMemo(() => live.filter(i => i.blockers.length), [live])
   const groups   = useMemo(() => new Set(live.map(i => i.merge_group).filter(Boolean)).size, [live])
+  /* الرقمُ المعروض **ترتيبٌ بين المجموعات الحيّة** لا الرقم المخزَّن:
+     المخزَّن يُحرق مع كلّ دمج فيقفز، ويُقرأ عدّاداً وليس عدّاداً. */
+  const groupOrdinal = useMemo(() => {
+    const count = new Map<number, number>()
+    live.forEach(i => { if (i.merge_group) count.set(i.merge_group, (count.get(i.merge_group) || 0) + 1) })
+    const m = new Map<number, number>()
+    /* ومجموعةٌ بقي فيها ملفٌّ واحد ليست دمجاً — فلا تُوسم به. يقع ذلك حين
+       يُفَكّ بعضُ أعضائها أو يُنقل بعضُهم إلى مجموعةٍ أخرى. */
+    live.forEach(i => {
+      if (i.merge_group && (count.get(i.merge_group) || 0) > 1 && !m.has(i.merge_group)) m.set(i.merge_group, m.size + 1)
+    })
+    return m
+  }, [live])
   const evidences = live.length - live.filter(i => i.merge_group).length + groups
 
   if (permsLoading) return <div className="p-10 text-center text-slate-400"><Loader2 className="animate-spin inline" /></div>
@@ -269,11 +303,19 @@ export default function BatchPage() {
                 <option value="">المعيار الفرعي لكلّها…</option>
                 <SubStandardOptions subs={subs} aspects={aspects} />
               </select>
-              <button onClick={mergeSelected} disabled={sel.length < 2}
-                title="التقرير وملاحقه · والمستند المصوَّر صفحةً صفحة"
+              <button onClick={mergeSelected} disabled={sel.length < 2 || selAllOneGroup}
+                title={selAllOneGroup ? 'هذه مدموجةٌ بالفعل' : 'التقرير وملاحقه · والمستند المصوَّر صفحةً صفحة'}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-violet-700 disabled:opacity-40">
                 <span className="inline-flex"><Merge size={12} /></span><span>ادمج في دليل واحد</span>
               </button>
+              {/* عكسُ الفعل في موضعه — §3.6: الدمج قبل القبول، والتهيئة موضع التصحيح */}
+              {selHasMerged && (
+                <button onClick={unmergeSelected}
+                  title="يعود كلّ ملفّ دليلاً مستقلّاً"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 hover:text-violet-700 hover:border-violet-300">
+                  <span className="inline-flex"><Split size={12} /></span><span>فُكّ الدمج</span>
+                </button>
+              )}
               <button onClick={() => patch(sel, { dropped: true })}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-red-700">
                 <span className="inline-flex"><Trash2 size={12} /></span><span>أسقِط</span>
@@ -311,8 +353,8 @@ export default function BatchPage() {
                         className="text-slate-700 hover:text-violet-700 hover:underline">{it.file_name}</a>
                       <span className="block text-[10px] text-slate-400 font-mono">#{it.content_hash.slice(0, 10)}</span>
                       {it.dup_of && <span className="text-[10px] text-amber-700">مكرّر — موجودٌ في المخزن</span>}
-                      {it.merge_group && (
-                        <span className="text-[10px] text-violet-700">مجموعة دمج {it.merge_group}</span>
+                      {it.merge_group && groupOrdinal.has(it.merge_group) && (
+                        <span className="text-[10px] text-violet-700">مجموعة دمج {groupOrdinal.get(it.merge_group)}</span>
                       )}
                     </td>
                     <td className="p-2 align-top">
