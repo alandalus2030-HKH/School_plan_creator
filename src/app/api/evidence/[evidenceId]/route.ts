@@ -137,7 +137,42 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
       }, { status: 409 })
     }
     if (taskAction === 'return') {
-      await admin.from('tasks').update({ status: 'submitted', updated_by: auth.user.id }).eq('id', ev.task_id)
+      /* (051) التقييم ⟺ المنجزة: `CHECK (rating IS NULL OR status = 'completed')`
+         — فمن يُخرج المهمّة من «منجزة» يمسح حكمها معها، وإلّا ردّت القاعدة
+         23514. والمصدر فرعُ reopen في tasks/[taskId]/transition/route.ts:
+         هو الكاتب الأوّل لآلة الحالات، وشروطُه تُحمَل معه لا تُترك. */
+      const { data: upRows, error: upErr } = await admin.from('tasks')
+        .update({
+          status: 'submitted', rating: null, rating_note: null, rated_at: null,
+          updated_at: new Date().toISOString(), updated_by: auth.user.id,
+        })
+        .eq('id', ev.task_id).select('id')
+      /* ويُردّ **قبل** تحديث الدليل: فإن تعذّرت المهمّة بقي الحكم قائماً ولم
+         يُكتب في سجلّ التدقيق ما لم يقع — فسجلٌّ يكذب أسوأُ من فعلٍ يُخفق. */
+      if (upErr || !upRows?.length) {
+        return NextResponse.json({
+          error: `تعذّر إعادة المهمّة إلى التقييم — فلم يُنقض حكم الدليل${upErr ? `: ${upErr.message}` : ''}`,
+        }, { status: 500 })
+      }
+      /* وكلّ انتقال يُسجَّل في task_transitions — فحالةٌ تتبدّل بلا أثرٍ أسوأ */
+      const trNote = `أُعيدت إلى التقييم لنقض قبول دليلها «${ev.name}» — ${String(reason).trim()}`
+      const { error: trErr } = await admin.from('task_transitions').insert({
+        task_id: ev.task_id, from_status: 'completed', to_status: 'submitted',
+        actor_id: auth.user.id, note: trNote,
+      })
+      if (trErr) console.error('[evidence:reopen] transition log failed:', trErr.message)
+      /* وحكمُ المكلَّف يُمحى، فيصله خبرُه كما يصل الرافعَ خبرُ نقض دليله */
+      if (t?.assigned_to_user_id && t.assigned_to_user_id !== auth.user.id) {
+        const { data: pref } = await admin.from('profiles')
+          .select('notif_enabled, notif_inapp').eq('id', t.assigned_to_user_id).maybeSingle()
+        if (pref?.notif_enabled !== false && pref?.notif_inapp !== false) {
+          await admin.from('notifications').insert({
+            recipient_id: t.assigned_to_user_id, sender_id: auth.user.id, type: 'task_status_changed',
+            title: `أُعيدت مهمّتك إلى التقييم: ${t.name_ar}`,
+            body: trNote, link: `/dashboard/tasks/${ev.task_id}`, is_read: false, send_email: false,
+          })
+        }
+      }
     }
   }
 
