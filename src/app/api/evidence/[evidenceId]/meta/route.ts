@@ -1,0 +1,124 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuth } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { recordAudit } from '@/lib/audit'
+
+/**
+ * بيانات الدليل الموصوفة — والعامُ المنسوب أوّلُها (الوثيقة 3.8)
+ *
+ * PATCH → { academic_year, reason? }
+ *
+ * ── لماذا منفذٌ مستقلّ؟ ──
+ * §3.8 «العام المنسوب حكمٌ لا تاريخ»: «وحقلُ العام **مفتوحٌ للتعديل
+ * دائماً** — يُشتقّ ولا يُقفل، في القنوات الأربع وفي ورقة تهيئة
+ * الدفعة». وكان مفتوحاً في الرفع الجديد وفي الدفعة وهي في `staging`
+ * وحدهما — **فدليلٌ يصل بلا عامٍ منسوب كان لا يُقبل أبداً ولا يُصلَح
+ * من أيّ شاشة**: الحاجزُ في 088 يَرُدّه، وبطاقةُ الفرز تعرض العامَ
+ * نصّاً لا حقلاً، ومنافذُ `PATCH` الثلاثة لا تقبل العمود.
+ *
+ * ── وثلاث قواعد تحكمه ──
+ * • **حكمٌ لا اشتقاق** (3.8): لا يُستنبط من `document_date` — فنشاطُ
+ *   يوليو يُنسب للعام المنصرم، ومقابلةُ التعيين في الشهر نفسه تُنسب
+ *   للقادم. فالقيمةُ تُؤخذ ممّن يحكم، ويُحرَس شكلُها وحده.
+ * • **الملكيّة** (3.2): التنقيحُ من عمل الفريق المالك، ومن سواه
+ *   يلزمه `judge_any_queue` (102) — لا قائمةُ أدوارٍ منسوخة.
+ * • **التعديل بعد القبول يُسجَّل بـ«لماذا»** (3.3 · 9.3): السببُ
+ *   إلزاميّ متى كان الدليل مقبولاً، وحرٌّ قبله. ومُشغِّلُ 091 يكتب
+ *   واقعة `edited_after_accept` من `changed_by` و`change_reason`،
+ *   فيُكتبان معاً وإلّا سُجّلت الواقعةُ بلا فاعلٍ ولا سبب.
+ */
+
+const YEAR_RE = /^\d{4}-\d{4}$/
+
+export async function PATCH(req: NextRequest, context: { params: Promise<{ evidenceId: string }> }) {
+  const auth = await requireAuth()
+  if (auth instanceof NextResponse) return auth
+  const { evidenceId } = await context.params
+
+  const admin = createAdminClient()
+  const { data: me } = await admin.from('profiles')
+    .select('school_id, active_school_id, is_super_admin, role').eq('id', auth.user.id).single()
+  if (!me) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
+  const schoolId = (me.is_super_admin && me.active_school_id) ? me.active_school_id : me.school_id
+  if (!schoolId) return NextResponse.json({ error: 'لا توجد مدرسة مرتبطة' }, { status: 400 })
+
+  const { data: roleRow } = await admin.from('roles').select('permissions').eq('code', me.role).maybeSingle()
+  const perms: string[] = Array.isArray(roleRow?.permissions) ? roleRow!.permissions : []
+  const can = (p: string) => me.is_super_admin || perms.includes('all') || perms.includes(p)
+  const anyQueue = can('judge_any_queue')
+  if (!can('triage_evidence') && !can('accept_evidence')) {
+    return NextResponse.json({ error: 'لا تملك صلاحية تنقيح الأدلة' }, { status: 403 })
+  }
+
+  const body = await req.json().catch(() => ({}))
+  const year: string = String(body?.academic_year || '').trim()
+  const reason: string = String(body?.reason || '').trim()
+
+  /* شكلُ العام يُحرَس، ومعناه لا يُستنبط (3.8) */
+  if (!YEAR_RE.test(year)) {
+    return NextResponse.json({ error: 'العام المنسوب يُكتب هكذا: 2026-2027' }, { status: 400 })
+  }
+  const [a, b] = year.split('-').map(Number)
+  if (b !== a + 1) {
+    return NextResponse.json({ error: 'العام المنسوب عامان متتاليان: 2026-2027' }, { status: 400 })
+  }
+
+  const { data: ev } = await admin.from('evidence')
+    .select('id, name, school_id, status, owner_team_id, academic_year, deleted_at')
+    .eq('id', evidenceId).maybeSingle()
+  if (!ev || ev.deleted_at) return NextResponse.json({ error: 'الدليل غير موجود' }, { status: 404 })
+  if (ev.school_id !== schoolId) {
+    return NextResponse.json({ error: 'الدليل خارج نطاق مدرستك' }, { status: 403 })
+  }
+
+  /* التعديل بعد القبول يُسجَّل بـ«لماذا» (3.3) */
+  if (ev.status === 'accepted' && !reason) {
+    return NextResponse.json(
+      { error: 'الدليل مقبول — تعديل عامه يلزمه سببٌ مكتوب (3.3)' }, { status: 400 })
+  }
+
+  /* الملكيّة: التنقيح من عضو الفريق المالك، ومن سواه تجاوزٌ يُسجَّل (3.2) */
+  let override = false
+  if (ev.owner_team_id) {
+    const { data: member } = await admin.from('focus_team_members')
+      .select('profile_id').eq('team_id', ev.owner_team_id).eq('profile_id', auth.user.id).maybeSingle()
+    if (!member) {
+      if (!anyQueue) return NextResponse.json({ error: 'التنقيح لعضو الفريق المالك' }, { status: 403 })
+      override = true
+    }
+  }
+
+  if (ev.academic_year === year) {
+    return NextResponse.json({ ok: true, changed: false, academic_year: year })
+  }
+
+  /* `changed_by` و`change_reason` يُكتبان مع القيمة لا بعدها — فمُشغِّل
+     091 يقرأ الصفّ الجديد مرّةً واحدة. و**القياس بـ`.select()`**: تحديثٌ
+     لا يُقاس دعوى. */
+  const { data: upd, error } = await admin.from('evidence')
+    .update({
+      academic_year: year,
+      changed_by: auth.user.id,
+      ...(reason ? { change_reason: reason } : {}),
+    })
+    .eq('id', evidenceId).eq('school_id', schoolId)
+    .select('id, academic_year')
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!upd || !upd.length) {
+    return NextResponse.json({ error: 'لم يُكتب العام — أعد المحاولة' }, { status: 409 })
+  }
+
+  await recordAudit({
+    req, userId: auth.user.id, schoolId,
+    action: 'update', table: 'evidence', recordId: evidenceId,
+    before: { academic_year: ev.academic_year },
+    after: {
+      academic_year: year,
+      ...(ev.status === 'accepted' ? { afterAccept: true } : {}),
+      ...(reason ? { reason } : {}),
+      ...(override ? { override: 'من خارج الفريق المالك' } : {}),
+    },
+  })
+
+  return NextResponse.json({ ok: true, changed: true, academic_year: year })
+}

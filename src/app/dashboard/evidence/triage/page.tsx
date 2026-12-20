@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { Loader2, ShieldCheck, AlertTriangle, Check, X, SkipForward, SkipBack, Users, Keyboard,
   FileText, ExternalLink, Clock, Inbox, Plus, Lock } from 'lucide-react'
 import { fetchFrameworkLevel, fetchSubStandards, type AspectLabels, type FrameworkNode } from '@/lib/framework'
+import { academicYearOptions, currentAcademicYear, inTransitionWindow } from '@/lib/dates'
 import SubStandardOptions, { ChosenSubStandard } from '@/components/SubStandardOptions'
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
@@ -28,6 +29,7 @@ type Item = {
   evidence_type: string | null; source: string; reason_code: string | null
   academic_year: string | null; document_date: string | null; created_at: string
   uploaded_by: string | null; owner_team_id: string | null; task_id: string | null; code: string | null
+  status: string
   uploader: string; taskName: string | null; asked: string | null
   anchors: Anchor[]; blockers: string[]; isMine: boolean
 }
@@ -65,6 +67,7 @@ export default function TriagePage() {
   const [permanent,  setPermanent]  = useState(false)
   /* عدّاد الإسناد الوارد — ليُرى الطابور الثاني ولا يُنسى (3.2) */
   const [incoming,   setIncoming]   = useState(0)
+  const [yearBusy,  setYearBusy]  = useState(false)
   const [reason,  setReason]  = useState('')
   const [note,    setNote]    = useState('')
 
@@ -115,6 +118,29 @@ export default function TriagePage() {
     setRejecting(false); setReason(''); setNote(''); setPermanent(false); setAnchoring(false)
     setIdx(i => Math.max(i - 1, 0))
   }, [])
+
+  /* العامُ المنسوب حكمٌ لا تاريخ (3.8): «وحقلُ العام مفتوحٌ للتعديل
+     دائماً — يُشتقّ ولا يُقفل». والمقبولُ يلزمه سببٌ مكتوب (3.3). */
+  const saveYear = useCallback(async (y: string) => {
+    if (!cur || !y || yearBusy) return
+    let reasonTxt = ''
+    if (cur.status === 'accepted') {
+      const r = window.prompt('الدليل مقبول — لماذا يُعدَّل عامه المنسوب؟ (يُسجَّل في السجلّ)')
+      if (!r || !r.trim()) { toast('لم يُكتب سبب — لم يتغيّر شيء', 'info'); return }
+      reasonTxt = r.trim()
+    }
+    setYearBusy(true)
+    try {
+      const res = await fetch(`/api/evidence/${cur.id}/meta`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ academic_year: y, ...(reasonTxt ? { reason: reasonTxt } : {}) }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) { toast(j.error || 'تعذّر حفظ العام', 'error'); return }
+      setItems(list => list.map(x => x.id === cur.id ? { ...x, academic_year: y } : x))
+      toast(j.changed ? `العام المنسوب: ${y}` : 'لا جديد — العام على حاله', j.changed ? 'success' : 'info')
+    } finally { setYearBusy(false) }
+  }, [cur, yearBusy])
 
   const act = useCallback(async (action: 'accept' | 'reject', reasonCode?: string, noteTxt?: string) => {
     if (!cur || busy) return
@@ -430,9 +456,18 @@ export default function TriagePage() {
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
                   <p className="text-xs font-bold text-slate-600 mb-1">العام المنسوب</p>
-                  <p className={`text-sm ${cur.academic_year ? 'text-slate-700' : 'text-amber-700'}`}>
-                    {cur.academic_year || 'غير محدَّد — يمنع القبول'}
-                  </p>
+                  <select value={cur.academic_year || ''} disabled={yearBusy}
+                    onChange={e => e.target.value && saveYear(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl border bg-white text-sm font-latin
+                      ${cur.academic_year ? 'border-slate-200 text-slate-700' : 'border-amber-300 text-amber-700'}`}>
+                    {!cur.academic_year && <option value="">غير محدَّد — يمنع القبول</option>}
+                    {academicYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                  {!cur.academic_year && inTransitionWindow() && (
+                    <p className="mt-1 text-[11px] text-amber-700">
+                      نحن في النافذة الانتقالية — الافتراض {currentAcademicYear()}، والحكمُ لك (3.8).
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-600 mb-1">الفريق المالك</p>
