@@ -68,8 +68,12 @@ export async function GET() {
   const anchorsOf: Record<string, any[]> = {}
   for (const a of anchors || []) {
     const n = fById.get(a.framework_node_id)
+    /* `id` هويّةُ **العقدة** (مفتاحُ العرض)، و`anchorId` هويّةُ **صفّ
+       المرساة** — وبها وحدها يُحذف. وكانت الشاشة ترسل الأولى في موضع
+       الثانية فلا يُطابق الحذفُ صفّاً. */
     ;(anchorsOf[a.evidence_id] ||= []).push({
-      id: a.framework_node_id, code: n?.code || '', name: n?.name_ar || '',
+      id: a.framework_node_id, anchorId: a.id,
+      code: n?.code || '', name: n?.name_ar || '',
       level: n?.level ?? null, kind: a.kind, confirm_status: a.confirm_status,
     })
   }

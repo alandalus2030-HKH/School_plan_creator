@@ -21,7 +21,7 @@ import SubStandardOptions, { ChosenSubStandard } from '@/components/SubStandardO
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
 
-type Anchor = { id: string; code: string; name: string; level: number | null; kind: string; confirm_status: string }
+type Anchor = { id: string; anchorId: string; code: string; name: string; level: number | null; kind: string; confirm_status: string }
 type Item = {
   id: string; name: string; description: string | null
   file_url: string | null; file_type: string | null; file_size: number | null; video_url: string | null
@@ -177,7 +177,7 @@ export default function TriagePage() {
     if (!cur) return
     const res = await fetch(`/api/evidence/${cur.id}/anchors`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ anchorId: a.id }),
+      body: JSON.stringify({ anchorId: a.anchorId }),
     })
     const j = await res.json().catch(() => ({}))
     if (!res.ok) { toast(j.error || 'تعذّر الحذف', 'error'); return }
