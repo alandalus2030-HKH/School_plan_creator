@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { requireAuth } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { recordAudit } from '@/lib/audit'
+import { parseStorageUrl } from '@/lib/storagePath'
 
 /**
  * البصمة: الختم والفحص الدوريّ — الوثيقة 11
@@ -38,16 +39,7 @@ import { recordAudit } from '@/lib/audit'
 
 const BUCKET_GUESS = ['evidence', 'files', 'public']
 
-/** من رابط التخزين إلى (الدلو · المسار) — يحتمل الرابط العامّ والموقَّع */
-function parseStorageUrl(url: string): { bucket: string; path: string } | null {
-  try {
-    const u = new URL(url)
-    /* /storage/v1/object/public/<bucket>/<path>  أو  .../sign/<bucket>/<path> */
-    const m = u.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/(.+)$/)
-    if (m) return { bucket: m[1], path: decodeURIComponent(m[2]) }
-    return null
-  } catch { return null }
-}
+/* المحلِّل في `lib/storagePath` — يشرب منه الكنسُ والفحص معاً */
 
 async function hashOne(admin: any, fileUrl: string): Promise<{ hash?: string; missing?: boolean }> {
   const loc = parseStorageUrl(fileUrl)
