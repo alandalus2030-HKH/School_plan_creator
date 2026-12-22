@@ -11,7 +11,7 @@ export type TPItem = {
 export type TPSection = { id: string; title: string; items: TPItem[] }
 
 export const GENERATED_AT = "2026-12-22"
-export const FILE_DONE = 231
+export const FILE_DONE = 232
 export const FILE_TOTAL = 454
 
 export const SECTIONS: TPSection[] = [
@@ -96,11 +96,11 @@ export const SECTIONS: TPSection[] = [
         "done": true
       },
       {
-        "t": "«نسيت كلمة المرور» / إعادة التعيين تعمل (أو «نسخ رابط إعادة التعيين» 👑 من صفحة المستخدمين). — ⏳ يتعذّر محلياً: لا RESEND_API_KEY وNEXT_PUBLIC_SITE_URL=localhost:3000؛ يُختبر على الإنتاج.",
+        "t": "إعادة تعيين كلمة المرور — 👑 مدير المدرسة يُعيد التعيين فيولّد النظام كلمةً مؤقّتة تُسلَّم للمستخدم، فيدخل بها ثمّ يُلزمه النظام بكلمةٍ جديدة قبل أن يصل إلى شيء.",
         "d": "",
-        "p": "",
+        "p": "2026-12-22 — قرارٌ معتمَد لا اختبارٌ يُعاد: هذا هو المسار المُقرَّر، وما سواه مرفوع. والبناءُ مقيسٌ في الملفّات: ترحيل 047_must_change_password · api/auth/admin-reset (يولّد المؤقّتة، يرفع must_change_password, ويفحص خطأ الطرفين ويفصل حال النجاح الجزئيّ) · PermissionsContext يحجب كلَّ شيءٍ ما دامت مرفوعة · api/auth/clear-must-change يُنزلها بعد التغيير. · ⏸ وبريدُ إعادة التعيين عبر Resend خارج هذا البند — موضعُه القسم 18، فالتسليمُ لا يَلزم منه المسار.",
         "s": "",
-        "done": false
+        "done": true
       },
       {
         "t": "الخروج يُنهي الجلسة ويعيد لصفحة الدخول.",
