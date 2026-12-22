@@ -32,6 +32,9 @@ type Req = {
   sub: FrameworkNode | null; indicators: FrameworkNode[]
   requester: { id: string; name_ar: string } | null
   assignee:  { id: string; name_ar: string } | null
+  /* وجهةُ الطلب — شخصٌ أو منصبٌ أو قسم (5.2). يحسبها المنفذ، فلا تُحسب هنا ثانيةً. */
+  target: 'person' | 'job' | 'department'
+  targetName: string | null
   evidence:  { id: string; name: string; code: string | null; status: string } | null
 }
 
@@ -161,7 +164,15 @@ export default function RequestsPage() {
               </div>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
-                <span>المكلَّف: <strong className="text-slate-600">{r.assignee?.name_ar || '—'}</strong></span>
+                {/* ووجهةُ الطلب وجهان (5.2): شخصٌ بعينه، أو منصبٌ/قسمٌ «يعرض لمن يشغل
+                    الوجهة اليوم، فلا إعادة إسنادٍ عند تبدّل الناس». وكانت البطاقة تقرأ
+                    الشخصَ وحده فيُقرأ الطلبُ المؤسّسيّ «بلا مكلَّف» — وهو حيٌّ على منصبٍ قائم. */}
+                <span>
+                  {r.target === 'person' ? 'المكلَّف: '
+                    : r.target === 'job'  ? 'المنصب المكلَّف: '
+                    :                       'القسم المكلَّف: '}
+                  <strong className="text-slate-600">{r.targetName || '—'}</strong>
+                </span>
                 {r.due_date && <span className="inline-flex items-center gap-1">
                   <span className="inline-flex"><Clock size={11} /></span><span>{r.due_date}</span>
                 </span>}
