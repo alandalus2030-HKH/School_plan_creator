@@ -871,6 +871,23 @@ function EvidenceLog({ ev, onClose }: { ev: { id: string; name: string; code: st
                     {/* ما يخصّ الواقعة وحدها */}
                     <div className="mt-1 text-[11px] opacity-90 space-y-0.5">
                       {en.node && <p><span className="font-latin">{en.node.code}</span> — {en.node.name_ar}</p>}
+                      {/* ── مدى المرساة، لا اسمُها وحده ──
+                          القاعدة تكتب `kind` منذ 091 وكانت النافذة تُسقطه، فتُقرأ
+                          المخصوصةُ على معيارٍ فرعيّ كالضمنيّة التي تغطّيه كاملاً —
+                          وهو عينُ «تضخيم الإسناد» الذي بُني له حاجزٌ في 3.3.
+                          والحدُّ هو حدُّ الفرز نفسُه: المحسوبُ مؤشّرٌ أو ضمنيٌّ على
+                          معياره الفرعيّ، وما سواه موضعٌ لا دعوى تغطية. */}
+                      {en.event?.startsWith('anchor') && en.detail?.kind && (
+                        <p>
+                          {en.detail.confirm_status && en.detail.confirm_status !== 'confirmed'
+                            ? 'إسنادٌ واردٌ بانتظار تأكيد فريقه — لا يُحتسب (3.2)'
+                            : en.detail.kind === 'implicit'
+                            ? 'تغطيةٌ ضمنيّة — المعيار الفرعي كاملاً'
+                            : en.node?.level === 4
+                            ? 'مخصوصٌ على هذا المؤشّر'
+                            : 'موضعٌ لا تغطية — منه يُشتقّ الفريق المالك (3.2)'}
+                        </p>
+                      )}
                       {en.reasonCode && <p>السبب المصنَّف: {en.reasonCode}</p>}
                       {en.reasonText && <p>{en.reasonText}</p>}
                       {en.event === 'uploaded' && en.detail?.source && (

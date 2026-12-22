@@ -60,7 +60,7 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ eviden
   const [{ data: people }, { data: nodes }] = await Promise.all([
     actorIds.length ? admin.from('profiles').select('id, name_ar').in('id', actorIds)
                     : Promise.resolve({ data: [] as any[] }),
-    nodeIds.length  ? admin.from('framework_nodes').select('id, code, name_ar').in('id', nodeIds)
+    nodeIds.length  ? admin.from('framework_nodes').select('id, code, name_ar, level').in('id', nodeIds)
                     : Promise.resolve({ data: [] as any[] }),
   ])
   const nameOf = new Map((people || []).map((p: any) => [p.id, p.name_ar]))
