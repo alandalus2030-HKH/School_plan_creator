@@ -106,7 +106,12 @@ export default function AdminToolsPage() {
       })
       const json = await res.json()
       if (res.ok) {
-        toast(`تم حذف «${json.school}» — ${json.usersPurged} مستخدماً (${json.authDeleted} حساب مصادقة)`, 'success')
+        /* الملفّاتُ تُذكر بعددها — فكنسٌ لا يُعرَض كنسٌ لا يُقاس، وتعذُّرُه
+           يُقال صراحةً: «ما رُفع يُتتبَّع ليُحذف» ولا يُدَّعى ما لم يقع. */
+        toast(`تم حذف «${json.school}» — ${json.usersPurged} مستخدماً`
+            + ` (${json.authDeleted} حساب مصادقة)`
+            + ` · ${json.filesRemoved} ملفّاً من التخزين`
+            + (json.filesFailed ? ` — وتعذّر ${json.filesFailed}` : ''), 'success')
         setSchoolId(''); setSchoolConfirm(''); await loadPreview()
       } else toast(json.error || 'تعذّر الحذف', 'error')
     } catch { toast('تعذّر الحذف', 'error') }
@@ -133,7 +138,9 @@ export default function AdminToolsPage() {
       })
       const json = await res.json()
       if (res.ok) {
-        toast(`اكتملت إعادة التهيئة — حُذف ${json.profilesDeleted} مستخدماً`, 'success')
+        toast(`اكتملت إعادة التهيئة — حُذف ${json.profilesDeleted} مستخدماً`
+            + ` · ${json.filesRemoved} ملفّاً من التخزين`
+            + (json.filesFailed ? ` — وتعذّر ${json.filesFailed}` : ''), 'success')
         setResetConfirm(''); await loadPreview()
       } else toast(json.error || 'تعذّرت إعادة التهيئة', 'error')
     } catch { toast('تعذّرت إعادة التهيئة', 'error') }
