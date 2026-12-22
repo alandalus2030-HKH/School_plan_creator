@@ -25,6 +25,22 @@ const isOverdue = (t: any) =>
   t.status !== 'completed' && !!t.end_date && new Date(t.end_date) < new Date()
 
 /* ══════════════════ دالة الطباعة المشتركة ══════════════════ */
+/* ── وجهةُ تكليف المهمّة — شخصٌ أو فريقٌ أو قسم ──
+   `tasks` تحمل الثلاثة (`assigned_to_user_id` · `assigned_to_team_id` ·
+   `assigned_to_department`)، وشاشةُ المهامّ تعرضها كلَّها. وكانت التقارير
+   تقرأ الشخصَ وحده — في الجدول وفي المطبوع معاً — فتُقرأ المهمّةُ
+   المكلَّف بها قسمٌ أو فريقٌ «—»، وهو **فراغٌ كاذب**: لها مكلَّفٌ قائم.
+   واحدةٌ هنا فلا تُنسخ في المواضع الثلاثة. */
+function taskTarget(t: any, prof: { name_ar?: string } | null | undefined,
+                    teamMap?: Record<string, any>)
+  : { name: string; kind: 'person' | 'team' | 'dept' } | null {
+  if (t?.assigned_to_user_id && prof?.name_ar) return { name: prof.name_ar, kind: 'person' }
+  if (t?.assigned_to_team_id && teamMap?.[t.assigned_to_team_id]?.name_ar)
+    return { name: teamMap[t.assigned_to_team_id].name_ar, kind: 'team' }
+  if (t?.assigned_to_department) return { name: t.assigned_to_department, kind: 'dept' }
+  return null
+}
+
 function printContent(html: string, title: string) {
   const win = window.open('', '_blank', 'width=960,height=720')
   if (!win) return
@@ -76,11 +92,12 @@ function printContent(html: string, title: string) {
 
 /* ══════════════════ مودال تفاصيل المهام ══════════════════ */
 function TasksModal({
-  title, tasks, profiles, nodeMap, planMap, onClose,
+  title, tasks, profiles, nodeMap, planMap, teamMap, onClose,
 }: {
   title:    string
   tasks:    any[]
   profiles: any[]
+  teamMap:  Record<string, any>
   nodeMap:  Record<string, any>
   planMap:  Record<string, any>
   onClose:  () => void
@@ -92,7 +109,7 @@ function TasksModal({
       not_started: 'bg-slate', in_progress: 'bg-blue', completed: 'bg-green', delayed: 'bg-red',
     }
     const rows = tasks.map(t => {
-      const assignee = t.assigned_to_user_id ? profMap[t.assigned_to_user_id] : null
+      const target   = taskTarget(t, t.assigned_to_user_id ? profMap[t.assigned_to_user_id] : null, teamMap)
       const node     = t.node_id   ? nodeMap[t.node_id]   : null
       const plan     = t.plan_id   ? planMap[t.plan_id]   : null
       const sm       = STATUS_META[t.status]
@@ -103,7 +120,7 @@ function TasksModal({
         <td><strong>${t.name_ar}</strong>${t.description ? `<br><small style="color:#94a3b8">${t.description}</small>` : ''}</td>
         <td>${node?.name_ar || '—'}</td>
         <td>${plan?.name_ar || '—'}</td>
-        <td>${assignee?.name_ar || '—'}</td>
+        <td>${target ? target.name + (target.kind === 'team' ? ' (فريق)' : target.kind === 'dept' ? ' (قسم)' : '') : '—'}</td>
         <td style="${isLate ? 'color:#dc2626;font-weight:600' : ''}">${t.end_date ? new Date(t.end_date).toLocaleDateString('ar-QA') + (isLate ? ' (متأخرة)' : '') : '—'}</td>
         <td><span class="badge ${badgeCls[t.status] || 'bg-slate'}">${sm?.ar || t.status}</span></td>
         <td>${rating ? rating.label : '—'}</td>
@@ -160,7 +177,7 @@ function TasksModal({
               {tasks.length === 0 ? (
                 <tr><td colSpan={9} className="px-4 py-8 text-center text-slate-400 text-sm">لا توجد مهام</td></tr>
               ) : tasks.map((t, i) => {
-                const assignee = t.assigned_to_user_id ? profMap[t.assigned_to_user_id] : null
+                const target   = taskTarget(t, t.assigned_to_user_id ? profMap[t.assigned_to_user_id] : null, teamMap)
                 const node     = t.node_id ? nodeMap[t.node_id] : null
                 const plan     = t.plan_id ? planMap[t.plan_id] : null
                 const sm       = STATUS_META[t.status]
@@ -182,12 +199,17 @@ function TasksModal({
                       <p className="text-xs text-slate-500 line-clamp-1">{plan?.name_ar || '—'}</p>
                     </td>
                     <td className="px-4 py-3">
-                      {assignee ? (
+                      {target ? (
                         <div className="flex items-center gap-1.5">
-                          <div className="w-6 h-6 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-[10px] font-bold flex-shrink-0">
-                            {assignee.name_ar?.split(' ').map((w: string) => w[0]).slice(0,2).join('')}
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${
+                            target.kind === 'person' ? 'bg-violet-100 text-violet-700'
+                            : target.kind === 'team' ? 'bg-sky-100 text-sky-700'
+                            :                          'bg-slate-100 text-slate-600'}`}>
+                            {target.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('')}
                           </div>
-                          <span className="text-xs text-slate-700 line-clamp-1">{assignee.name_ar}</span>
+                          <span className="text-xs text-slate-700 line-clamp-1">
+                            {target.name}{target.kind === 'team' ? ' (فريق)' : target.kind === 'dept' ? ' (قسم)' : ''}
+                          </span>
                         </div>
                       ) : <span className="text-xs text-slate-400">—</span>}
                     </td>
@@ -619,6 +641,7 @@ export default function ReportsPage() {
 
   /* ── بيانات خام ── */
   const [tasks,       setTasks]       = useState<Task[]>([])
+  const [teams,       setTeams]       = useState<any[]>([])
   const [plans,       setPlans]       = useState<Pick<Plan, 'id' | 'name_ar' | 'academic_year' | 'level_names' | 'level_count'>[]>([])
   const [nodes,       setNodes]       = useState<Pick<PlanNode, 'id' | 'plan_id' | 'parent_id' | 'name_ar' | 'level_num' | 'order_num'>[]>([])
   const [profiles,    setProfiles]    = useState<Pick<Profile, 'id' | 'name_ar' | 'department' | 'role'>[]>([])
@@ -676,14 +699,16 @@ export default function ReportsPage() {
         { data: profsRaw },
         { data: kpisRaw  },
         { data: readings },
+        { data: teamsRaw },
       ] = await Promise.all([
         supabase.from('tasks').select('id,name_ar,description,status,task_type,priority,start_date,end_date,rating,node_id,created_at').limit(2000),
-        supabase.from('tasks').select('id,assigned_to_user_id,assigned_to_team_id,reviewer_id').limit(2000),
+        supabase.from('tasks').select('id,assigned_to_user_id,assigned_to_team_id,assigned_to_department,reviewer_id').limit(2000),
         supabase.from('plans').select('id,name_ar,academic_year,level_names,level_count').limit(100),
         supabase.from('plan_nodes').select('id,plan_id,parent_id,name_ar,level_num,order_num').order('order_num').limit(2000),
         supabase.from('profiles').select('id,name_ar,department,role').limit(500),
         supabase.from('kpis').select('id,name_ar,kpi_type,frequency,target_value,unit,baseline_value,description,node_id').limit(500),
         supabase.from('kpi_readings').select('kpi_id,actual_value,reading_date').order('reading_date',{ascending:false}).limit(2000),
+        supabase.from('teams').select('id,name_ar').limit(200),
       ])
 
       /* دمج بيانات التكليف */
@@ -712,6 +737,7 @@ export default function ReportsPage() {
       }))
 
       setTasks(merged)
+      setTeams(teamsRaw || [])
       setPlans(plansRaw || [])
       setNodes(nodesRaw || [])
       setProfiles(profsRaw || [])
@@ -754,6 +780,7 @@ export default function ReportsPage() {
 
   /* ══ خريطة الخطط والعقد ══ */
   const planMap = useMemo(() => Object.fromEntries(plans.map(p => [p.id, p])), [plans])
+  const teamMap = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams])
   const nodeMap = useMemo(() => Object.fromEntries(nodes.map(n => [n.id, n])),  [nodes])
 
   /* ══ مهام حسب العقدة ══ */
@@ -868,7 +895,7 @@ export default function ReportsPage() {
       not_started: '#94a3b8', in_progress: '#3b82f6', completed: '#22c55e', delayed: '#ef4444',
     }
     const taskRows = filtered.map(t => {
-      const assignee = profiles.find(p => p.id === t.assigned_to_user_id)
+      const target   = taskTarget(t, profiles.find(p => p.id === t.assigned_to_user_id), teamMap)
       const node     = t.node_id ? nodeMap[t.node_id] : null
       const plan     = t.plan_id ? planMap[t.plan_id] : null
       const sm       = STATUS_META[t.status]
@@ -879,7 +906,7 @@ export default function ReportsPage() {
         <td><strong>${t.name_ar}</strong>${t.description ? `<br><small style="color:#94a3b8">${t.description}</small>` : ''}</td>
         <td>${node?.name_ar || '—'}</td>
         <td>${plan?.name_ar || '—'}</td>
-        <td>${assignee?.name_ar || '—'}</td>
+        <td>${target ? target.name + (target.kind === 'team' ? ' (فريق)' : target.kind === 'dept' ? ' (قسم)' : '') : '—'}</td>
         <td style="${isLate ? 'color:#dc2626;font-weight:600' : 'color:#64748b'}">${t.end_date ? new Date(t.end_date).toLocaleDateString('ar-QA') + (isLate ? ' (متأخرة)' : '') : '—'}</td>
         <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:${sc}20;color:${sc}">${sm?.ar || t.status}</span></td>
       </tr>`
@@ -1584,6 +1611,7 @@ export default function ReportsPage() {
           profiles={profiles}
           nodeMap={nodeMap}
           planMap={planMap}
+          teamMap={teamMap}
           onClose={() => setModal(null)}
         />
       )}
