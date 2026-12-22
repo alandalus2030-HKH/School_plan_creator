@@ -8,6 +8,7 @@ import { FolderOpen, Loader2, Paperclip, BadgeCheck, AlertTriangle, Search, List
   UsersRound, Trash2 } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
 import { EVIDENCE_EVENTS, FIELD_LABELS, type EvidenceEvent } from '@/lib/evidenceLog'
+import { academicYearOptions } from '@/lib/dates'
 import { usePermissions } from '@/lib/PermissionsContext'
 import { toast } from '@/components/Toast'
 
@@ -190,10 +191,36 @@ export default function EvidenceLockerPage() {
      سببٌ مكتوب (3.3) · وإن كان الدليل سنداً لمهمّة منجزة فقرارٌ صريح
      في مصيرها. والقبول والرفض في الطابور وحده. */
   const [reopen,     setReopen]     = useState<Ev | null>(null)
+  /* ── تنقيحُ العام بعد القبول (9.3 · 3.8) ──
+     «وما تغيّر فيه بعد القبول» ركنٌ ثالثٌ في سجلّ الدليل، ومنفذُ `meta`
+     مبنيٌّ له منذ 3.8 ويشترط سبباً متى كان الدليل مقبولاً — وكان بلا
+     مستدعٍ إلا طابورَ الفرز، وهو لا يعرض المحكوم عليه. فكان تصحيحُ سنةٍ
+     خاطئة لا سبيل إليه إلا «إعادة الفتح»، وهي واقعةٌ **تخرج إلى المقيّم**
+     فتشهد بنقضِ حكمٍ لم يُنقض. */
+  const [refine,     setRefine]     = useState<Ev | null>(null)
+  const [refYear,    setRefYear]    = useState('')
+  const [refWhy,     setRefWhy]     = useState('')
+  const [refining,   setRefining]   = useState(false)
+  const [refErr,     setRefErr]     = useState('')
   const [logOf,      setLogOf]      = useState<{ id: string; name: string; code: string | null } | null>(null)
   const [reason,     setReason]     = useState('')
   const [taskAction, setTaskAction] = useState<'' | 'return' | 'keep'>('')
   const [reopening,  setReopening]  = useState(false)
+
+  async function doRefine() {
+    if (!refine || !refYear.trim() || !refWhy.trim()) return
+    setRefining(true); setRefErr('')
+    try {
+      const res = await fetch(`/api/evidence/${refine.id}/meta`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ academic_year: refYear.trim(), reason: refWhy.trim() }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) { setRefErr(j?.error || 'تعذّر التنقيح'); return }
+      setEvidence(prev => prev.map(x => x.id === refine.id ? { ...x, academicYear: refYear.trim() } : x))
+      setRefine(null)
+    } finally { setRefining(false) }
+  }
   /* ── سلامة الأرشيف: البصمة والفحص الدوريّ (الوثيقة 11) ──
      «أرشيفٌ من ألفي ملفّ يعيش ستّ سنوات يتلف بعضه بلا أن يمسّه أحد».
      والقيمة أن يُكتشف التلف **قبل أن تُطلب الأدلة، لا يوم الزيارة». */
@@ -528,6 +555,14 @@ export default function EvidenceLockerPage() {
                         </button>
                       )
                     )}
+                    {/* تنقيحُ العام بعد القبول — «وما تغيّر فيه بعد القبول» (9.3) */}
+                    {canReview && e.status === 'accepted' && (
+                      <button onClick={() => { setRefine(e); setRefYear(e.academicYear || ''); setRefWhy(''); setRefErr('') }}
+                        title="تنقيحُ العام المنسوب — يلزمه سببٌ مكتوب ويخرج في حزمة المقيّم"
+                        className="inline-flex items-center justify-center w-8 h-8 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
+                        <PencilLine size={15} />
+                      </button>
+                    )}
                     {/* ── المخرج (3.3) ── سحبٌ لرافعه قبل حكم غيره، أو إخراجٌ بصلاحية */}
                     {(e.canWithdraw || e.canPurge) && (
                       <button onClick={() => { setDrop(e); setDropWhy('') }}
@@ -670,6 +705,61 @@ export default function EvidenceLockerPage() {
                 <span>إعادة الفتح</span>
               </button>
               <button onClick={() => { setReopen(null); setNeedsTask(false) }} disabled={reopening}
+                className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm">إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ════ تنقيحُ العام بعد القبول (9.3 · 3.8) ════
+          «حكمٌ لا تاريخ» — فالقيمةُ تُؤخذ ممّن يحكم، والسببُ إلزاميّ. */}
+      {refine && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
+             onClick={() => !refining && setRefine(null)}>
+          <div onClick={ev => ev.stopPropagation()}
+               className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3">
+            <div className="flex items-start gap-2">
+              <span className="inline-flex text-amber-500 mt-0.5"><PencilLine size={18} /></span>
+              <div className="min-w-0">
+                <p className="font-bold text-slate-800 text-sm">تنقيحُ العام المنسوب</p>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  «{refine.name}» — <strong>معتمد</strong>
+                  {refine.code ? <> وهويّته <span className="font-mono">{refine.code}</span></> : null}.
+                  والعامُ <strong>حكمٌ لا تاريخ</strong>: نشاطُ يوليو قد يُنسب للعام المنصرم (3.8).
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">العام المنسوب</label>
+              <select value={refYear} onChange={e => setRefYear(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <option value="">— اختر —</option>
+                {academicYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">سبب التنقيح — إلزاميّ</label>
+              <textarea value={refWhy} onChange={e => setRefWhy(e.target.value.slice(0, 300))} rows={2}
+                placeholder="مثال: نُسب خطأً إلى 2026-2027 والنشاط من العام المنصرم"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-amber-400" />
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                يُسجَّل واقعةَ «تغيّر بعد القبول» في سجلّ الدليل — <strong>وتخرج في حزمة المقيّم</strong> (9.3).
+              </p>
+            </div>
+
+            {refErr && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">{refErr}</p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button onClick={doRefine}
+                disabled={refining || !refYear.trim() || !refWhy.trim() || refYear.trim() === (refine.academicYear || '')}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#8a1538] text-white text-sm font-bold disabled:opacity-40">
+                <span className="inline-flex">{refining ? <Loader2 size={15} className="animate-spin" /> : <PencilLine size={15} />}</span>
+                <span>احفظ التنقيح</span>
+              </button>
+              <button onClick={() => setRefine(null)} disabled={refining}
                 className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm">إلغاء</button>
             </div>
           </div>
