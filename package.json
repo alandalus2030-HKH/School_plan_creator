@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "framework:docx": "node scripts/qnsa-official-2026/build_docx.mjs",
-    "framework:verify": "node scripts/qnsa-official-2026/verify_db.mjs"
+    "framework:verify": "node scripts/qnsa-official-2026/verify_db.mjs",
+    "gen:test-plan": "node scripts/gen-test-plan.mjs",
+    "prebuild": "node scripts/gen-test-plan.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.98.0",
