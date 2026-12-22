@@ -100,7 +100,7 @@ export async function GET() {
      ما له `task_id` يُثرى بسياق الخطة، وما لا مهمّة له بمراسيه.
      ════════════════════════════════════════════════════════════ */
   const { data: evidenceRaw } = await admin.from('evidence')
-    .select('id, name, evidence_number, code, file_type, file_size, status, created_at, task_id, source, academic_year, document_date, evidence_type, reason_code, owner_team_id, uploaded_by, reviewed_by')
+    .select('id, name, evidence_number, code, file_type, file_size, status, created_at, task_id, source, academic_year, permanence, document_date, evidence_type, reason_code, owner_team_id, uploaded_by, reviewed_by')
     .eq('school_id', schoolId).is('deleted_at', null)
     .order('created_at', { ascending: false })
   const evidence = evidenceRaw || []
@@ -183,7 +183,7 @@ export async function GET() {
       id: e.id, name: e.name, number: e.evidence_number, code: e.code,
       file_type: e.file_type, status: e.status, created_at: e.created_at,
       source: e.source || (e.task_id ? 'plan' : 'direct'),
-      academicYear: e.academic_year, documentDate: e.document_date,
+      academicYear: e.academic_year, permanence: e.permanence, documentDate: e.document_date,
       type: e.evidence_type, reason: e.reason_code,
       filesCount: filesCount[e.id] || 1,
       size: sizeByEv[e.id] || e.file_size || 0,

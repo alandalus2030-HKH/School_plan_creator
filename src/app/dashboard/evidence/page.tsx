@@ -19,7 +19,7 @@ type Ev = {
   created_at: string; filesCount: number; size: number; linkedCount: number
   /* القناة التي دخل منها الدليل — تُسجَّل مرّةً ولا تتبدّل (الوثيقة 3.4) */
   source: string
-  academicYear: string | null; documentDate: string | null
+  academicYear: string | null; permanence: string | null; documentDate: string | null
   type: string | null; reason: string | null
   task: { id: string; name_ar: string; status: string } | null
   plan: { name_ar: string; department: string | null; category: string | null } | null
@@ -199,6 +199,8 @@ export default function EvidenceLockerPage() {
      فتشهد بنقضِ حكمٍ لم يُنقض. */
   const [refine,     setRefine]     = useState<Ev | null>(null)
   const [refYear,    setRefYear]    = useState('')
+  const [refName,    setRefName]    = useState('')
+  const [refPerm,    setRefPerm]    = useState('')
   const [refWhy,     setRefWhy]     = useState('')
   const [refining,   setRefining]   = useState(false)
   const [refErr,     setRefErr]     = useState('')
@@ -211,13 +213,19 @@ export default function EvidenceLockerPage() {
     if (!refine || !refYear.trim() || !refWhy.trim()) return
     setRefining(true); setRefErr('')
     try {
+      /* يُرسَل ما تبدّل وحده — فالمنفذ يُسقط المساوي ولا تُكتب له واقعة */
+      const body: Record<string, string> = { reason: refWhy.trim() }
+      if (refYear.trim() !== (refine.academicYear || '')) body.academic_year = refYear.trim()
+      if (refPerm        !== (refine.permanence  || '')) body.permanence    = refPerm
+      if (refName.trim() !== refine.name)                body.name          = refName.trim()
       const res = await fetch(`/api/evidence/${refine.id}/meta`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ academic_year: refYear.trim(), reason: refWhy.trim() }),
+        body: JSON.stringify(body),
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) { setRefErr(j?.error || 'تعذّر التنقيح'); return }
-      setEvidence(prev => prev.map(x => x.id === refine.id ? { ...x, academicYear: refYear.trim() } : x))
+      setEvidence(prev => prev.map(x => x.id === refine.id
+        ? { ...x, academicYear: refYear.trim(), permanence: refPerm, name: refName.trim() } : x))
       setRefine(null)
     } finally { setRefining(false) }
   }
@@ -557,7 +565,7 @@ export default function EvidenceLockerPage() {
                     )}
                     {/* تنقيحُ العام بعد القبول — «وما تغيّر فيه بعد القبول» (9.3) */}
                     {canReview && e.status === 'accepted' && (
-                      <button onClick={() => { setRefine(e); setRefYear(e.academicYear || ''); setRefWhy(''); setRefErr('') }}
+                      <button onClick={() => { setRefine(e); setRefYear(e.academicYear || ''); setRefPerm(e.permanence || 'period'); setRefName(e.name); setRefWhy(''); setRefErr('') }}
                         title="تنقيحُ العام المنسوب — يلزمه سببٌ مكتوب ويخرج في حزمة المقيّم"
                         className="inline-flex items-center justify-center w-8 h-8 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
                         <PencilLine size={15} />
@@ -720,7 +728,7 @@ export default function EvidenceLockerPage() {
             <div className="flex items-start gap-2">
               <span className="inline-flex text-amber-500 mt-0.5"><PencilLine size={18} /></span>
               <div className="min-w-0">
-                <p className="font-bold text-slate-800 text-sm">تنقيحُ العام المنسوب</p>
+                <p className="font-bold text-slate-800 text-sm">تنقيحُ بيانات الدليل</p>
                 <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                   «{refine.name}» — <strong>معتمد</strong>
                   {refine.code ? <> وهويّته <span className="font-mono">{refine.code}</span></> : null}.
@@ -730,12 +738,35 @@ export default function EvidenceLockerPage() {
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">اسم الدليل</label>
+              <input value={refName} onChange={e => setRefName(e.target.value.slice(0, 200))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">العام المنسوب</label>
               <select value={refYear} onChange={e => setRefYear(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
                 <option value="">— اختر —</option>
                 {academicYearOptions().map(y => <option key={y} value={y}>{y}</option>)}
               </select>
+            </div>
+
+            {/* ── وسمُ الدوام (3.5) ── «وللدائمة تاريخ آخر مراجعة»، ويُكتب معها */}
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">وسم الدوام</label>
+              <div className="flex flex-col gap-1.5">
+                {([
+                  { v: 'period',    ar: 'دليل فترة',    hint: 'يشهد لعملٍ وقع في وقته — ينتهي بانتهاء دورته' },
+                  { v: 'permanent', ar: 'وثيقة دائمة', hint: 'تشهد بحالٍ قائمة — تعبر الدورات وتسقط يوم تُحدَّث' },
+                ] as const).map(o => (
+                  <label key={o.v} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input type="radio" name="refperm" checked={refPerm === o.v}
+                      onChange={() => setRefPerm(o.v)} className="accent-amber-600 mt-0.5" />
+                    <span><strong>{o.ar}</strong> <span className="text-slate-400">— {o.hint}</span></span>
+                  </label>
+                ))}
+              </div>
             </div>
 
             <div>
@@ -754,7 +785,10 @@ export default function EvidenceLockerPage() {
 
             <div className="flex gap-2 pt-1">
               <button onClick={doRefine}
-                disabled={refining || !refYear.trim() || !refWhy.trim() || refYear.trim() === (refine.academicYear || '')}
+                disabled={refining || !refYear.trim() || !refName.trim() || !refWhy.trim()
+                  || (refYear.trim() === (refine.academicYear || '')
+                      && refPerm === (refine.permanence || '')
+                      && refName.trim() === refine.name)}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#8a1538] text-white text-sm font-bold disabled:opacity-40">
                 <span className="inline-flex">{refining ? <Loader2 size={15} className="animate-spin" /> : <PencilLine size={15} />}</span>
                 <span>احفظ التنقيح</span>

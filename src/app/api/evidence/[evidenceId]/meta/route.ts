@@ -6,7 +6,7 @@ import { recordAudit } from '@/lib/audit'
 /**
  * بيانات الدليل الموصوفة — والعامُ المنسوب أوّلُها (الوثيقة 3.8)
  *
- * PATCH → { academic_year, reason? }
+ * PATCH → { academic_year?, permanence?, name?, reason? } — حقلٌ واحدٌ يكفي
  *
  * ── لماذا منفذٌ مستقلّ؟ ──
  * §3.8 «العام المنسوب حكمٌ لا تاريخ»: «وحقلُ العام **مفتوحٌ للتعديل
@@ -51,20 +51,43 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
   }
 
   const body = await req.json().catch(() => ({}))
-  const year: string = String(body?.academic_year || '').trim()
   const reason: string = String(body?.reason || '').trim()
 
-  /* شكلُ العام يُحرَس، ومعناه لا يُستنبط (3.8) */
-  if (!YEAR_RE.test(year)) {
-    return NextResponse.json({ error: 'العام المنسوب يُكتب هكذا: 2026-2027' }, { status: 400 })
+  /* ── ثلاثةُ حقولٍ يرصدها مُشغِّلُ 091، وحقلٌ واحدٌ يكفي ──
+     وكان المنفذ يلزم العامَ دائماً، فلا يُنقَّح وسمُ دوامٍ ولا اسمٌ إلا
+     بإرسال العام معه. والمستدعي القديم (طابور الفرز) يرسل العامَ وحده
+     فيبقى على حاله. */
+  const has = (k: string) => body && Object.prototype.hasOwnProperty.call(body, k)
+  const year: string       = has('academic_year') ? String(body.academic_year || '').trim() : ''
+  const permanence: string = has('permanence')    ? String(body.permanence    || '').trim() : ''
+  const name: string       = has('name')          ? String(body.name          || '').trim() : ''
+  if (!year && !permanence && !name) {
+    return NextResponse.json({ error: 'لا حقلَ للتنقيح' }, { status: 400 })
   }
-  const [a, b] = year.split('-').map(Number)
-  if (b !== a + 1) {
-    return NextResponse.json({ error: 'العام المنسوب عامان متتاليان: 2026-2027' }, { status: 400 })
+
+  /* شكلُ العام يُحرَس، ومعناه لا يُستنبط (3.8) */
+  if (year) {
+    if (!YEAR_RE.test(year)) {
+      return NextResponse.json({ error: 'العام المنسوب يُكتب هكذا: 2026-2027' }, { status: 400 })
+    }
+    const [a, b] = year.split('-').map(Number)
+    if (b !== a + 1) {
+      return NextResponse.json({ error: 'العام المنسوب عامان متتاليان: 2026-2027' }, { status: 400 })
+    }
+  }
+  /* وسمُ الدوام قيمتان لا ثالثة — وقيدُ 073 يحرسهما في القاعدة أيضاً */
+  if (permanence && permanence !== 'period' && permanence !== 'permanent') {
+    return NextResponse.json({ error: 'وسم الدوام: دليل فترة أو وثيقة دائمة' }, { status: 400 })
+  }
+  if (has('name') && !name) {
+    return NextResponse.json({ error: 'اسم الدليل لا يُفرَّغ' }, { status: 400 })
+  }
+  if (name.length > 200) {
+    return NextResponse.json({ error: 'اسم الدليل أطول من 200 حرف' }, { status: 400 })
   }
 
   const { data: ev } = await admin.from('evidence')
-    .select('id, name, school_id, status, owner_team_id, academic_year, deleted_at')
+    .select('id, name, school_id, status, owner_team_id, academic_year, permanence, last_reviewed_at, deleted_at')
     .eq('id', evidenceId).maybeSingle()
   if (!ev || ev.deleted_at) return NextResponse.json({ error: 'الدليل غير موجود' }, { status: 404 })
   if (ev.school_id !== schoolId) {
@@ -74,7 +97,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
   /* التعديل بعد القبول يُسجَّل بـ«لماذا» (3.3) */
   if (ev.status === 'accepted' && !reason) {
     return NextResponse.json(
-      { error: 'الدليل مقبول — تعديل عامه يلزمه سببٌ مكتوب (3.3)' }, { status: 400 })
+      { error: 'الدليل مقبول — تنقيحه يلزمه سببٌ مكتوب (3.3)' }, { status: 400 })
   }
 
   /* الملكيّة: التنقيح من عضو الفريق المالك، ومن سواه تجاوزٌ يُسجَّل (3.2) */
@@ -88,8 +111,26 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
     }
   }
 
-  if (ev.academic_year === year) {
-    return NextResponse.json({ ok: true, changed: false, academic_year: year })
+  /* ── ما تبدّل فعلاً، لا ما أُرسل ──
+     «عددٌ يُعاد من طول ما أُرسل كذبٌ مؤدَّب»: الحقلُ المُرسَل مساوياً
+     لقيمته لا يدخل الرقعة، فلا تُكتب له واقعةٌ في السجلّ. */
+  const patch: Record<string, any> = {}
+  if (year       && ev.academic_year !== year)       patch.academic_year = year
+  if (permanence && ev.permanence    !== permanence) patch.permanence    = permanence
+  if (name       && ev.name          !== name)       patch.name          = name
+
+  /* ── وسمُ الدوام وتاريخُ مراجعته يولد أحدهما من الآخر (3.5) ──
+     «وللدائمة تاريخ آخر مراجعة، فسياسةٌ عمرها ثماني سنوات «سارية»
+      شكلاً وميّتة فعلاً». ومنفذُ الحكم يقرنهما عند القبول، فيُقرنان هنا
+     كذلك — وإلّا أورث التنقيحُ وثيقةً دائمةً بلا تاريخٍ يُراجَع عليه. */
+  if (patch.permanence) {
+    patch.last_reviewed_at = patch.permanence === 'permanent'
+      ? (ev.last_reviewed_at || new Date().toISOString().slice(0, 10))
+      : null
+  }
+
+  if (!Object.keys(patch).length) {
+    return NextResponse.json({ ok: true, changed: false, academic_year: ev.academic_year })
   }
 
   /* `changed_by` و`change_reason` يُكتبان مع القيمة لا بعدها — فمُشغِّل
@@ -97,28 +138,28 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
      لا يُقاس دعوى. */
   const { data: upd, error } = await admin.from('evidence')
     .update({
-      academic_year: year,
+      ...patch,
       changed_by: auth.user.id,
       ...(reason ? { change_reason: reason } : {}),
     })
     .eq('id', evidenceId).eq('school_id', schoolId)
-    .select('id, academic_year')
+    .select('id, academic_year, permanence, name')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!upd || !upd.length) {
-    return NextResponse.json({ error: 'لم يُكتب العام — أعد المحاولة' }, { status: 409 })
+    return NextResponse.json({ error: 'لم يُكتب التنقيح — أعد المحاولة' }, { status: 409 })
   }
 
   await recordAudit({
     req, userId: auth.user.id, schoolId,
     action: 'update', table: 'evidence', recordId: evidenceId,
-    before: { academic_year: ev.academic_year },
+    before: Object.fromEntries(Object.keys(patch).map(k => [k, (ev as any)[k]])),
     after: {
-      academic_year: year,
+      ...patch,
       ...(ev.status === 'accepted' ? { afterAccept: true } : {}),
       ...(reason ? { reason } : {}),
       ...(override ? { override: 'من خارج الفريق المالك' } : {}),
     },
   })
 
-  return NextResponse.json({ ok: true, changed: true, academic_year: year })
+  return NextResponse.json({ ok: true, changed: true, ...upd[0] })
 }
