@@ -44,7 +44,10 @@ for (let n = 0; n < lines.length; n++) {
     continue
   }
 
-  const it = line.match(/^\s*- \[([ x])\]\s*(.*)$/)
+  /* ◐ حالٌ ثالثة بين الخانتين (CLAUDE.md): البندُ الجزئيّ يُعدّ ولا يُحسب
+     منجزاً. وكان النمطُ يقبل [ ] و[x] وحدهما، فكان الجزئيُّ **يسقط من
+     الصفحة بتمامه** — بندٌ في الملفّ لا أثرَ له في المتصفّح. (2026-12-23) */
+  const it = line.match(/^\s*- \[([ x◐])\]\s*(.*)$/u)
   if (!it || !cur) continue
 
   let body = it[2]
@@ -52,6 +55,8 @@ for (let n = 0; n < lines.length; n++) {
   let status = ''
   const m = body.match(/^(⏸|🔑|🔨)\s*/u)
   if (m) { status = m[1]; body = body.slice(m[0].length) }
+  /* والجزئيُّ يُوسَم بحاله، ولا يطرد وسماً قبله */
+  if (it[1] === '◐') status = `◐ ${status}`.trim()
 
   /* ذيلُ الإثبات: ما بعد «✅ <تاريخ>» — شهادةٌ لا تعليمة، فتُفصل */
   let proof = ''
