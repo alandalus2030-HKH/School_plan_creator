@@ -21,7 +21,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { Loader2, Repeat, Plus, X, Save, Trash2, Target, CheckCircle2,
-         MinusCircle, AlertTriangle, Clock, Power, Inbox } from 'lucide-react'
+         MinusCircle, AlertTriangle, Clock, Power, Inbox, RefreshCw } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
 import { usePermissions } from '@/lib/PermissionsContext'
@@ -71,6 +71,30 @@ export default function RecurringPage() {
     else { setItems(j.items || []); setManage(!!j.canManage); setErr('') }
     setLoading(false)
   }, [])
+
+  /* ── نقضُ وسمِ دورة ─────────────────────────────────────────────
+     «تصحيحُ حكمٍ: **المهمَل أو المتروك يعود مفتوحاً**» — وكان المنفذُ
+     مبنيّاً بحارسه وسجلّه **ولا بابَ إليه في الواجهة كلِّها**، فمن وسَم
+     دورةً «لم تُنفَّذ» خطأً لم يملك نقضَه من أيّ شاشة. (2026-12-24)
+
+     والموثّقةُ يُردّ عنها بالرسالة المنصوصة — **وذاك إرشادٌ لا منع**:
+     نقضُها نقضُ حكمٍ على دليل، وبابُه الخزانة (3.2). فالزرُّ يظهر عليها
+     أيضاً ليدلّ على البابِ لا ليُخفيه. */
+  const [busyCycle, setBusyCycle] = useState<string | null>(null)
+  const reopenCycle = useCallback(async (c: Cycle) => {
+    setBusyCycle(c.id)
+    try {
+      const r = await fetch('/api/recurring-tasks/cycles', {
+        method:  'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ cycleId: c.id, action: 'reopen' }),
+      })
+      const j = await r.json().catch(() => ({} as any))
+      if (!r.ok) { toast(j.error || 'تعذّرت إعادة الفتح', 'error'); return }
+      toast(`عادت «${c.period_label}» مفتوحةً`, 'success')
+      await load()
+    } finally { setBusyCycle(null) }
+  }, [load])
 
   useEffect(() => { if (allowed) load() }, [allowed, load])
 
@@ -260,9 +284,25 @@ export default function RecurringPage() {
               {t.cycles.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {t.cycles.map(c => (
-                    <span key={c.id} title={c.justification || `${c.academic_year} · تستحقّ ${c.due_date}`}
-                      className={`text-[10px] px-1.5 py-0.5 rounded-md border ${CYCLE_STATUS[c.status].cls}`}>
-                      {c.period_label} · {CYCLE_STATUS[c.status].ar}
+                    <span key={c.id} className="inline-flex items-center gap-1">
+                      <span title={c.justification || `${c.academic_year} · تستحقّ ${c.due_date}`}
+                        className={`text-[10px] px-1.5 py-0.5 rounded-md border ${CYCLE_STATUS[c.status].cls}`}>
+                        {c.period_label} · {CYCLE_STATUS[c.status].ar}
+                      </span>
+                      {/* ويُرى دائماً لا بالتحويم: ما كان فعلاً لا يُعلَّق على
+                          `hover`، فهي قدرةُ جهازٍ لا قرارُ تصميم. */}
+                      {c.status !== 'open' && (can('triage_evidence') || can('manage_settings')) && (
+                        <button onClick={() => reopenCycle(c)} disabled={busyCycle === c.id}
+                          title="نقضُ وسمِ الدورة — تعود مفتوحةً وتُطلب من جديد"
+                          className="inline-flex items-center justify-center w-5 h-5 rounded-md border border-slate-200
+                                     text-slate-400 hover:text-violet-700 hover:border-violet-300 disabled:opacity-40">
+                          <span className="inline-flex">
+                            {busyCycle === c.id
+                              ? <Loader2 size={11} className="animate-spin" />
+                              : <RefreshCw size={11} />}
+                          </span>
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
