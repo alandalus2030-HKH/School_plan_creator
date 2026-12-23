@@ -263,8 +263,32 @@ export async function POST(req: NextRequest) {
         assigned_by:       reqRow.requested_by || auth.user.id,
       })
     }
-    const { error: anchorErr } = await admin.from('evidence_anchors').insert(anchors)
-    if (anchorErr) throw new Error(anchorErr.message)
+    /* ── تجاهلُ التعارض هنا مقصودٌ لا سهو ───────────────────────────
+       مُشغِّلُ 094 `inherit_recurring_anchors` يعمل **AFTER INSERT على
+       `evidence`**، فيكون قد ورّث مراسيَ المهمّة الدورية كلَّها **قبل أن
+       نصل إلى هنا**. وكان الإدراجُ عارياً بلا `onConflict`، فانكسر بـ
+       `23505` ونصٍّ إنجليزيّ خام في وجه الرافع، **ومسارُ التنظيف يحذف
+       الدليلَ وملفّاته** — فلم يكن يُرفع دليلٌ على دورةٍ دورية أبداً.
+
+       والموروثُ أوفى من مراسي الطلب: الطلبُ يحمل المعيارَ الفرعيّ
+       ومؤشّراتِه المطلوبة، **والمهمّةُ تحمل نيّةَ من عرّفها** — ومنها
+       وسمُ «يغطّي المعيار الفرعي كاملاً» (ضمنيّ). فما ورِثه الدليلُ
+       **يبقى بوسمه**، وما لم يُورَث يُضاف.
+
+       ⚠ و`ignoreDuplicates` هنا **خلافُ درس 103** عن قصد: هناك كان
+       يُراد تبديلُ قيمةٍ على صفٍّ قائم فابتلعه المُهمِل، وهنا يُراد
+       **إبقاءُ القائم** بعينه. (2026-12-24) */
+    const { error: anchorErr } = await admin.from('evidence_anchors')
+      .upsert(anchors, { onConflict: 'evidence_id,framework_node_id', ignoreDuplicates: true })
+    if (anchorErr) throw new Error(`تعذّر تسجيل مراسي الدليل (${anchorErr.code || 'خطأ'})`)
+
+    /* ولا يُقاس الإدراجُ بما أُرسل: المُهمِلُ قد يتجاهل الكلّ بحقّ.
+       فيُقاس **ما استقرّ** — ودليلٌ بلا مرساةٍ بابٌ مفتوح (درس 2026-12-19:
+       حارسُ الملكيّة شرطُه وجودُ مالك، والمالكُ يولد من المرساة). */
+    const { count: anchorCount, error: cntErr } = await admin.from('evidence_anchors')
+      .select('id', { count: 'exact', head: true }).eq('evidence_id', ev.id)
+    if (cntErr) throw new Error(`تعذّر التحقّق من مراسي الدليل (${cntErr.code || 'خطأ'})`)
+    if (!anchorCount) throw new Error('رُفع الملفّ ولم تُسجَّل له مرساةٌ واحدة — أُلغي الرفع.')
   } catch (e: any) {
     /* تنظيف: لا نترك دليلاً نصفه في المخزن ونصفه خارجه.
        وكان الصفُّ وحده يُحذف، فيبقى ما رُفع قبل الإخفاق **ملفّاً
