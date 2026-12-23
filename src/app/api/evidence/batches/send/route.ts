@@ -115,11 +115,27 @@ export async function POST(req: NextRequest) {
     if (fErr) return NextResponse.json({ error: fErr.message }, { status: 500 })
 
     /* مرساة المعيار الفرعي — «الرافع يحدّد المعيار الفرعي، والمقيّم
-       يكمل المؤشرات» (3.1). ومُشغِّل 084 يشترط مرساةً دالّة عند القبول. */
-    await admin.from('evidence_anchors').insert({
+       يكمل المؤشرات» (3.1). ومُشغِّل 084 يشترط مرساةً دالّة عند القبول.
+       ──────────────────────────────────────────────────────────────
+       والنوعُ يُشتقّ من مستوى العقدة ولا يُكتب بيد: 3.3 تجعل المستوى
+       الثالث **تغطيةً ضمنيّة** («يغطّي المعيار الفرعي كاملاً»)، ومخصوصٌ
+       عليه بلا مؤشّراتٍ معه مقولةٌ لا معنى لها — **تُعرَض على صفّ المعيار
+       الفرعيّ ولا يرثها أيُّ مؤشّر**، فيُقبل الدليلُ ويُغطّي صفراً بلا
+       إنذار. وكان مكتوباً هنا `'specific'` بلا شرط، والقناةُ المباشرة
+       تكتب `implicit` في الحال نفسه — **فقاعدةٌ مكتوبةٌ مرّتين أحدُهما
+       خطأ** (العطب 103 من بابه الثالث · ثلاثةُ أدلّةٍ حيّة · 2026-12-23).
+       ومتى سمّى الفارزُ مؤشّراتٍ قلَب `anchors/route.ts` النوعَ إلى
+       `specific` — فالمرساةُ عندئذٍ موضعٌ لا دعوى تغطية. */
+    const { error: aErr } = await admin.from('evidence_anchors').insert({
       evidence_id: ev.id, framework_node_id: head.sub_node_id,
-      kind: 'specific', confirm_status: 'confirmed', assigned_by: auth.user.id,
-    })
+      kind: sub?.level === 3 ? 'implicit' : 'specific',
+      confirm_status: 'confirmed', assigned_by: auth.user.id,
+    }).select('id').single()
+    /* ولا يُبتلع خطأ القاعدة: دليلٌ بلا مرساةٍ يُقبل بلا تغطية، و084
+       يردّ قبوله — فالسكوتُ هنا يُنتج دليلاً عالقاً لا شهادةً كاذبة. */
+    if (aErr) return NextResponse.json(
+      { error: `أُنشئ ${created} دليلاً، وتعذّرت مرساةُ «${head.file_name}»: ${aErr.message}` },
+      { status: 500 })
 
     await admin.from('evidence_batch_items')
       .update({ evidence_id: ev.id }).in('id', members.map((m: any) => m.id))
