@@ -100,16 +100,22 @@ export async function PUT(req: NextRequest) {
       }, { status: 400 })
   }
 
-  /* الاستبدال: تُحذف فصول العام ثمّ تُكتب — فالنظام يُقرأ معاً لا فُرادى */
-  const { error: delErr } = await admin.from('academic_terms')
-    .delete().eq('school_id', schoolId).eq('academic_year', year)
-  if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
-
-  if (rows.length) {
-    const { error: insErr } = await admin.from('academic_terms').insert(rows)
-    /* حارسُ التداخل في القاعدة يردّ برسالةٍ مفهومة — تُمرَّر كما هي */
-    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 409 })
-  }
+  /* ── الاستبدال فعلٌ واحد (110) ──
+     كان هنا `delete()` ثمّ `insert()` — وكلُّ طلبٍ إلى PostgREST
+     معاملةٌ تستقرّ وحدها. فحين يُطلق حارسُ التداخل استثناءه عند
+     الإدراج **يكون الحذفُ قد وقع**، فتُردّ رسالةُ الرفض وفصولُ العام
+     قد زالت. والدالّةُ تحذف وتُدرج في معاملتها، فالرفضُ يُجهض الحذفَ
+     معه — ورسالةُ الحارس العربيّة تُمرَّر كما هي. */
+  const { error: rpcErr } = await admin.rpc('replace_academic_terms', {
+    p_school: schoolId,
+    p_year:   year,
+    p_terms:  rows.map(r => ({
+      term_no: r.term_no, name_ar: r.name_ar,
+      start_date: r.start_date, end_date: r.end_date, mid_date: r.mid_date,
+    })),
+    p_by:     auth.user.id,
+  })
+  if (rpcErr) return NextResponse.json({ error: rpcErr.message }, { status: 409 })
 
   await recordAudit({
     req, userId: auth.user.id, schoolId,
