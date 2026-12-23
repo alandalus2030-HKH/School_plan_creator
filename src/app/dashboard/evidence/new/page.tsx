@@ -28,7 +28,7 @@ import { createClient } from '@/lib/supabase/client'
 import { fetchFrameworkLevel, type FrameworkNode } from '@/lib/framework'
 import { currentAcademicYear, todayInput, academicYearOptions, inTransitionWindow } from '@/lib/dates'
 import { sha256 } from '@/lib/hash'
-import { overUploadLimit, readJsonSafe } from '@/lib/upload-limit'
+import { overUploadLimit, readJsonSafe, MAX_UPLOAD, mb } from '@/lib/upload-limit'
 
 type Picked = { file: File; hash: string | null }
 type Dup    = { hash: string; fileName: string; evidenceId: string; name: string; code: string | null; status: string }
@@ -288,7 +288,10 @@ function NewDirectEvidenceInner() {
             <span className="flex flex-col items-center gap-2 text-slate-500">
               <FolderOpen size={32} style={{ color: 'var(--maroon-300)' }} />
               <span className="text-sm">اختر ملفّاً أو أكثر</span>
-              <span className="text-[11px] text-slate-400">صور · PDF · Word · Excel · PowerPoint — حتى 25م.ب للملفّ</span>
+              {/* الرقمُ من مصدره لا بخطّ اليد: كان مكتوباً «25م.ب» والحارسُ يمنع فوق 4 —
+                  وعدٌ أوسعُ مما تسمح به المنصّةُ تحتنا، وهو عينُ ما كلّفنا طلسمَ
+                  «Unexpected token 'R'». أُصلح الحارسُ يومها ونُسي النصّ. (2026-12-24) */}
+              <span className="text-[11px] text-slate-400">صور · PDF · Word · Excel · PowerPoint — حتى {mb(MAX_UPLOAD)} م.ب للملفّ</span>
             </span>
           </button>
           <input ref={fileRef} type="file" multiple accept={ACCEPT} onChange={onPick} className="hidden" />
