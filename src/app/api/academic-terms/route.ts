@@ -115,7 +115,14 @@ export async function PUT(req: NextRequest) {
     })),
     p_by:     auth.user.id,
   })
-  if (rpcErr) return NextResponse.json({ error: rpcErr.message }, { status: 409 })
+  /* 23P01 = قيدُ الاستبعاد (111). والمُشغِّلُ يسبقه برسالةٍ عربيّة في
+     المسار العاديّ، فهذه لمسارٍ يُفلت منه — ولا يُترك نصٌّ إنجليزيّ
+     في وجه المستخدم. */
+  if (rpcErr) return NextResponse.json({
+    error: rpcErr.code === '23P01'
+      ? 'فصلان يتداخلان في العام نفسه — ويومٌ واحد لا يقع في فصلين.'
+      : rpcErr.message,
+  }, { status: 409 })
 
   await recordAudit({
     req, userId: auth.user.id, schoolId,
