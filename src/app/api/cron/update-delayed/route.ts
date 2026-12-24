@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { arCount } from '@/lib/arabic-count'
 import { createAdminClient, isValidCronRequest } from '@/lib/supabase/admin'
 
 /**
@@ -89,7 +90,13 @@ export async function GET(req: Request) {
         .map(([oid, count]) => ({
           recipient_id: oid, type: 'task_overdue',
           title: '📋 ملخّص خططك: مهام متأخرة',
-          body: `لديك ${count} مهمة متأخرة في خططك — يُرجى المتابعة.`,
+          /* تمييزُ العدد — جملةٌ تُخاطِب إنساناً لا وسمَ إحصاء (2026-12-24) */
+          body: `لديك ${arCount(count, {
+            one:  'مهمّةٌ واحدةٌ متأخّرة',
+            two:  'مهمّتان متأخّرتان',
+            few:  'مهامّ متأخّرة',
+            many: 'مهمّةً متأخّرة',
+          })} في خططك — يُرجى المتابعة.`,
           link: '/dashboard/aggregate', is_read: false, send_email: false,
         }))
       if (ownerNotifs.length > 0) {

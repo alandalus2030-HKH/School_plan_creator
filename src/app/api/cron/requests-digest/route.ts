@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, isValidCronRequest } from '@/lib/supabase/admin'
+import { arCount, arDate } from '@/lib/arabic-count'
 
 /**
  * GET /api/cron/requests-digest — التجميع الأسبوعي (الوثيقة 5.2)
@@ -73,13 +74,32 @@ export async function GET(req: Request) {
   for (const [pid, b] of bag) {
     const pref: any = prefById.get(pid)
     if (pref && (pref.notif_enabled === false || pref.notif_inapp === false)) continue
+    /* ونصُّ الإشعار جملةٌ تُخاطِب إنساناً لا وسمُ إحصاء، فيلزمه تمييزُ
+       العدد: كان يقول «3 دليلاً» و«1 دليلاً» وكلاهما لحنٌ ظاهر — ونصٌّ
+       يقرؤه كلُّ موظّفٍ كلَّ أسبوع. (2026-12-24) */
+    const totalAr = arCount(b.total, {
+      one:  'دليلٌ واحدٌ مطلوبٌ منك',
+      two:  'دليلان مطلوبان منك',
+      few:  'أدلّة مطلوبة منك',
+      many: 'دليلاً مطلوباً منك',
+    })
+    /* وحين تتجاوز كلُّها مهلتها فلا يُقال «منها»، إذ لا بقيّةَ تُستثنى. */
+    const overdueAr = b.overdue === 0 ? ''
+      : b.overdue === b.total
+        ? (b.total === 1 ? 'وقد تجاوز مهلته' : 'وكلُّها تجاوزت مهلتها')
+        : arCount(b.overdue, {
+            one:  'وواحدٌ منها تجاوز مهلته',
+            two:  'واثنان منها تجاوزا مهلتهما',
+            few:  'منها تجاوزت مهلتها',
+            many: 'منها تجاوزت مهلتها',
+          })
+
     rows.push({
       recipient_id: pid,
       type:  'evidence_request',
-      title: b.overdue > 0
-        ? `${b.total} دليلاً مطلوباً منك · ${b.overdue} تجاوز مهلته`
-        : `${b.total} دليلاً مطلوباً منك هذا الأسبوع`,
-      body: (b.soonest ? `أقربها ${b.soonest}. ` : '')
+      title: overdueAr ? `${totalAr} · ${overdueAr}` : `${totalAr} هذا الأسبوع`,
+      /* والتاريخُ بترتيب البطاقات (يوم-شهر-سنة) لا بترتيب ISO. */
+      body: (b.soonest ? `${b.total === 1 ? 'مهلته' : 'أقربها'} ${arDate(b.soonest)}. ` : '')
             + 'والدورة التي لم تُنفَّذ يكفيها مبرّرٌ مسجَّل — فلا تُرفَع أدلّةٌ بلا قيمة لتُغلق.',
       link: '/dashboard/evidence/requested',
       is_read: false, send_email: false,
