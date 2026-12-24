@@ -136,13 +136,13 @@ export async function PATCH(req: NextRequest) {
         error: 'دورةٌ موثّقة — ونقضها يبدأ بإعادة فتح دليلها من الخزانة، فيعود الحكم إلى أهله (3.2)',
       }, { status: 409 })
     }
-    /* ولا يكفي الحالُ وحده: مُشغِّلُ 093 يختم الدورةَ بـ`closed_at` عند كلّ
-       خروجٍ من «مفتوحة» **ولا يمسحه أبداً**، والكاتبُ الشرعيُّ لنقض الوسم —
-       `trg_cycle_follow_evidence` حين يسقط حكمُ الدليل — يمسح الختمَ
-       والخاتمَ معاً. **فمن كتب في جدولٍ له آلةُ حالات فليقرأ كاتبَه الشرعيّ
-       وليحمل ثوابتَه كلَّها**، لا الحقلَ الذي يعنيه (درس 2026-12-20). */
+    /* والختمُ (`closed_at` · `closed_by`) لا يُكتب هنا عمداً: مُشغِّلُ 093
+       `BEFORE UPDATE` يمسحه بنفسه عند كلّ عودةٍ إلى «مفتوحة»
+       (`ELSIF NEW.status = 'open' THEN NEW.closed_at := NULL`) — فالثابتُ
+       محروسٌ في القاعدة لا في المنفذ، **ونسخُه هنا نسخةٌ تشيخ**.
+       (ظننتُه عطباً ثمّ قِستُ فإذا الحارسُ قائم · 2026-12-24) */
     const { data: upd, error } = await admin.from('recurring_task_cycles')
-      .update({ status: 'open', justification: null, closed_at: null, closed_by: null })
+      .update({ status: 'open', justification: null })
       .eq('id', cycleId).select('id')
     if (error) return NextResponse.json({ error: error.message }, { status: 409 })
     if (!upd?.length) return NextResponse.json({ error: 'لم تتبدّل الدورة' }, { status: 409 })
