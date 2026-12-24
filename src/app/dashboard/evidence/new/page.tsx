@@ -59,6 +59,8 @@ export default function NewDirectEvidencePage() {
 type OpenCycle = {
   cycleId: string; requestId: string; period: string
   dueDate: string | null; year: string; taskName: string; frequency: string
+  /** أشاغلُ الوجهة هو الرافع؟ فمن رفع لغيره يعود إلى الخزانة لا إلى طابورٍ ليس له. */
+  mine: boolean
 }
 
 function NewDirectEvidenceInner() {
@@ -225,7 +227,10 @@ function NewDirectEvidenceInner() {
       const res  = await fetch('/api/evidence/direct', { method: 'POST', body: fd })
       const data = await readJsonSafe(res)
       if (!res.ok) throw new Error(data.error || 'تعذّر الحفظ')
-      router.push((requestId || cycleReq) ? '/dashboard/evidence/requested' : '/dashboard/evidence')
+      /* من رفع لنفسه يرى طابورَه، ومن رفع لغيره يرى دليلَه في الخزانة —
+         فالطلبُ مُسنَدٌ إلى منصبٍ لا إلى شخص (5.2). (2026-12-25) */
+      const toQueue = !!requestId || (!!cycleReq && cycleReq.mine)
+      router.push(toQueue ? '/dashboard/evidence/requested' : '/dashboard/evidence')
     } catch (err: any) {
       setError(err.message || 'تعذّر الحفظ')
       setSaving(false)

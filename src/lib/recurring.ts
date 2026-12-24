@@ -23,12 +23,29 @@ export type CycleTally = {
  * «ولها مؤشّرها الخاص: **12 دورة من 12 وُثّقت**» (5.2) — لا نسبةَ إنجاز.
  * والمهمَل وحده فجوة (5.3)، فيُذكر صريحاً ولا يُدمَج في العدّ.
  */
+/**
+ * عباراتُ العدّاد — **مصدرٌ واحد تشرب منه الشاشتان**.
+ *
+ * كانت مكتوبةً مرّتين: مختصرةً في صندوق الخطة («1 بمبرّر · 1 أهملت»)
+ * وبحكمها في شاشة المهامّ الدورية («لم تُنفَّذ بمبرّر — مقبولة»،
+ * «أُهملت — وهذه وحدها فجوة»). **فالأرقامُ من مصدرٍ واحد واللفظُ من
+ * مصدرين** — ومقتضاه أنّ حكمَ 5.3 يغيب عن قارئ الخطة: يرى «1 أهملت»
+ * ولا يُقال له إنّها وحدها الفجوة وإنّ ذات المبرّر **مقبولة**.
+ * (2026-12-25 — بطلب المستخدم بعد أن عُرض عليه الفرق.)
+ */
+export const TALLY_PHRASE = {
+  documented: (n: number, total: number) => `${n} دورة من ${total} وُثّقت`,
+  skipped:    (n: number) => `${n} لم تُنفَّذ بمبرّر — مقبولة`,
+  neglected:  (n: number) => `${n} أُهملت — وهذه وحدها فجوة`,
+  open:       (n: number) => `${n} مفتوحة`,
+}
+
 export function tallyText(t: CycleTally): string {
   if (!t.total) return 'لا دورات بعد'
-  const parts = [`${t.documented} دورة من ${t.total} وُثّقت`]
-  if (t.skipped)   parts.push(`${t.skipped} بمبرّر`)
-  if (t.open)      parts.push(`${t.open} مفتوحة`)
-  if (t.neglected) parts.push(`${t.neglected} أُهملت`)
+  const parts = [TALLY_PHRASE.documented(t.documented, t.total)]
+  if (t.skipped)   parts.push(TALLY_PHRASE.skipped(t.skipped))
+  if (t.open)      parts.push(TALLY_PHRASE.open(t.open))
+  if (t.neglected) parts.push(TALLY_PHRASE.neglected(t.neglected))
   return parts.join(' · ')
 }
 

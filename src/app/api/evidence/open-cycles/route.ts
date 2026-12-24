@@ -31,7 +31,8 @@ export async function GET(req: NextRequest) {
 
   const admin = createAdminClient()
   const { data: me } = await admin.from('profiles')
-    .select('school_id, active_school_id, is_super_admin').eq('id', auth.user.id).single()
+    .select('school_id, active_school_id, is_super_admin, department, job_title')
+    .eq('id', auth.user.id).single()
   if (!me) return NextResponse.json({ cycles: [] })
   const schoolId = (me.is_super_admin && me.active_school_id) ? me.active_school_id : me.school_id
   if (!schoolId) return NextResponse.json({ cycles: [] })
@@ -40,11 +41,23 @@ export async function GET(req: NextRequest) {
   if (!subNodeId) return NextResponse.json({ cycles: [] })
 
   const { data: reqs } = await admin.from('evidence_requests')
-    .select('id, sub_node_id, academic_year, due_date')
+    .select(`id, sub_node_id, academic_year, due_date,
+             assigned_to, assigned_department, assigned_job_title`)
     .eq('school_id', schoolId).eq('sub_node_id', subNodeId)
     .eq('status', 'open').is('deleted_at', null)
   const ids = (reqs || []).map((r: any) => r.id)
   if (!ids.length) return NextResponse.json({ cycles: [] })
+
+  /* ── أهذه وجهةُ الرافع نفسِه؟ ──────────────────────────────────
+     الطلبُ مُسنَدٌ إلى **منصبٍ أو قسم** لا إلى شخص (5.2)، فالوجهةُ
+     تُحلّ هنا كما تُحلّ في الشاشة وفي التجميع الأسبوعيّ. ومن رفع
+     لغيره لا يُساق إلى طابورٍ ليس طابورَه فيقرأ «لا شيء مطلوبٌ
+     منك» — بل إلى الخزانة حيث دليلُه. (2026-12-25) */
+  const mineOf = new Map<string, boolean>((reqs || []).map((r: any) => [r.id,
+    r.assigned_to === auth.user.id ||
+    (!!r.assigned_department && r.assigned_department === me.department) ||
+    (!!r.assigned_job_title  && r.assigned_job_title  === me.job_title),
+  ]))
 
   /* دوراتٌ مفتوحة وحدها — فالموثّقة سُدّت فجوتها، والمتروكة حُكم فيها */
   const { data: cycles } = await admin.from('recurring_task_cycles')
@@ -62,6 +75,7 @@ export async function GET(req: NextRequest) {
       year:      c.academic_year,
       taskName:  c.task?.name_ar || '',
       frequency: c.task?.frequency || '',
+      mine:      mineOf.get(c.request_id) === true,
     })),
   })
 }

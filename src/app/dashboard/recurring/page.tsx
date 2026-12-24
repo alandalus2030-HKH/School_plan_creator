@@ -29,7 +29,7 @@ import { createClient } from '@/lib/supabase/client'
 import { fetchSubStandards, fetchFrameworkLevel, type AspectLabels, type FrameworkNode } from '@/lib/framework'
 import SubStandardOptions, { ChosenSubStandard } from '@/components/SubStandardOptions'
 import { currentAcademicYear } from '@/lib/dates'
-import { FREQ_AR, FREQ_NEEDS_CALENDAR, CYCLE_STATUS } from '@/lib/recurring'
+import { FREQ_AR, FREQ_NEEDS_CALENDAR, CYCLE_STATUS, TALLY_PHRASE } from '@/lib/recurring'
 
 type Anchor = { nodeId: string; code: string; name_ar: string; level: number; kind: string }
 type Cycle  = {
@@ -257,18 +257,18 @@ export default function RecurringPage() {
               {t.tally.total > 0 && (
                 <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
                   <span className="text-slate-700 font-semibold">
-                    {t.tally.documented} دورة من {t.tally.total} وُثّقت
+                    {TALLY_PHRASE.documented(t.tally.documented, t.tally.total)}
                   </span>
                   {t.tally.skipped > 0 && (
                     <span className="text-slate-500 inline-flex items-center gap-1">
                       <span className="inline-flex"><MinusCircle size={11} /></span>
-                      <span>{t.tally.skipped} لم تُنفَّذ بمبرّر — مقبولة</span>
+                      <span>{TALLY_PHRASE.skipped(t.tally.skipped)}</span>
                     </span>
                   )}
                   {t.tally.neglected > 0 && (
                     <span className="text-red-700 inline-flex items-center gap-1 font-semibold">
                       <span className="inline-flex"><AlertTriangle size={11} /></span>
-                      <span>{t.tally.neglected} أُهملت — وهذه وحدها فجوة</span>
+                      <span>{TALLY_PHRASE.neglected(t.tally.neglected)}</span>
                     </span>
                   )}
                   {t.tally.open > 0 && (
