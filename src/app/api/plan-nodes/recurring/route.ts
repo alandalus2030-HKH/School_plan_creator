@@ -158,17 +158,23 @@ export async function POST(req: NextRequest) {
     .eq('id', taskId).eq('school_id', schoolId).is('deleted_at', null).maybeSingle()
   if (!task) return NextResponse.json({ error: 'المهمّة الدورية غير موجودة' }, { status: 404 })
 
-  const { error } = await admin.from('plan_node_recurring')
+  /* المُهمِلُ يمنع الصفَّ الثاني — و`.select()` يقول أوقع إدراجٌ أم لا:
+     `DO NOTHING` لا يردّ صفّاً عند التعارض. ولولاه لكُتبت في سجلّ
+     التدقيق واقعةُ «أُنشئت إشارة» ولم يُنشَأ صفّ — شهادةٌ كاذبة،
+     وهي عينُ «لا تبتلع أخطاء القاعدة». (2026-12-24) */
+  const { data: ins, error } = await admin.from('plan_node_recurring')
     .upsert({ plan_node_id: nodeId, recurring_task_id: taskId, linked_by: auth.user.id },
             { onConflict: 'plan_node_id,recurring_task_id', ignoreDuplicates: true })
+    .select('plan_node_id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  await recordAudit({
+  const created = !!ins?.length
+  if (created) await recordAudit({
     req, userId: auth.user.id, schoolId,
     action: 'create', table: 'plan_node_recurring', recordId: `${nodeId}:${taskId}`,
     after: { node: node.name_ar, task: task.name_ar },
   })
-  return NextResponse.json({ linked: true })
+  return NextResponse.json({ linked: true, created })
 }
 
 export async function DELETE(req: NextRequest) {
@@ -189,15 +195,19 @@ export async function DELETE(req: NextRequest) {
   const node = await nodeInSchool(admin, nodeId, schoolId)
   if (!node) return NextResponse.json({ error: 'العقدة غير موجودة' }, { status: 404 })
 
-  /* «إشارةٌ محضة: حذفها لا يمسّ دورةً واحدة» (093) — فلا حارسَ هنا */
-  const { error } = await admin.from('plan_node_recurring')
+  /* «إشارةٌ محضة: حذفها لا يمسّ دورةً واحدة» (093) — فلا حارسَ هنا.
+     ويُقاس بـ`.select()`: حذفٌ لا يُطابق صفّاً ناجحٌ في Postgres، فلولاه
+     لشهد السجلُّ بفكِّ إشارةٍ لم تكن. (2026-12-24) */
+  const { data: del, error } = await admin.from('plan_node_recurring')
     .delete().eq('plan_node_id', nodeId).eq('recurring_task_id', taskId)
+    .select('plan_node_id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  await recordAudit({
+  const removed = !!del?.length
+  if (removed) await recordAudit({
     req, userId: auth.user.id, schoolId,
     action: 'delete', table: 'plan_node_recurring', recordId: `${nodeId}:${taskId}`,
     before: { node: node.name_ar, task: taskId },
   })
-  return NextResponse.json({ unlinked: true })
+  return NextResponse.json({ unlinked: true, removed })
 }
