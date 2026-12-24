@@ -136,16 +136,38 @@ export async function PATCH(req: NextRequest) {
         error: 'دورةٌ موثّقة — ونقضها يبدأ بإعادة فتح دليلها من الخزانة، فيعود الحكم إلى أهله (3.2)',
       }, { status: 409 })
     }
-    const { error } = await admin.from('recurring_task_cycles')
-      .update({ status: 'open', justification: null }).eq('id', cycleId)
+    /* ولا يكفي الحالُ وحده: مُشغِّلُ 093 يختم الدورةَ بـ`closed_at` عند كلّ
+       خروجٍ من «مفتوحة» **ولا يمسحه أبداً**، والكاتبُ الشرعيُّ لنقض الوسم —
+       `trg_cycle_follow_evidence` حين يسقط حكمُ الدليل — يمسح الختمَ
+       والخاتمَ معاً. **فمن كتب في جدولٍ له آلةُ حالات فليقرأ كاتبَه الشرعيّ
+       وليحمل ثوابتَه كلَّها**، لا الحقلَ الذي يعنيه (درس 2026-12-20). */
+    const { data: upd, error } = await admin.from('recurring_task_cycles')
+      .update({ status: 'open', justification: null, closed_at: null, closed_by: null })
+      .eq('id', cycleId).select('id')
     if (error) return NextResponse.json({ error: error.message }, { status: 409 })
+    if (!upd?.length) return NextResponse.json({ error: 'لم تتبدّل الدورة' }, { status: 409 })
+
+    /* وطلبُها يعود معها: تسجيلُ المبرّر يحذف الطلبَ حذفاً ناعماً، فنقضُ
+       الوسم بلا إعادته يترك **دورةً مفتوحةً لا يراها أحد** — لا تُلبّى
+       ولا يُسجَّل لها مبرّرٌ ثانٍ، إذ بابُ الفعلين بطاقةُ الطلب وحدها.
+       وهي عينُ «قيمتان تولد إحداهما من الأخرى لا تُكتب إحداهما دونها»:
+       فالترك حذفَ الطلبَ، والنقضُ يردّه. (2026-12-24) */
+    let requestBack = false
+    if (cyc.request_id) {
+      const { data: rb, error: rErr } = await admin.from('evidence_requests')
+        .update({ deleted_at: null }).eq('id', cyc.request_id).select('id')
+      if (rErr) return NextResponse.json({
+        error: `عادت الدورةُ مفتوحةً ولم يعُد طلبُها (${rErr.code || 'خطأ'}) — فلن يراها أحد`,
+      }, { status: 409 })
+      requestBack = !!rb?.length
+    }
 
     await recordAudit({
       req, userId: auth.user.id, schoolId,
       action: 'update', table: 'recurring_task_cycles', recordId: cycleId,
-      after: { status: 'open', was: cyc.status },
+      after: { status: 'open', was: cyc.status, period: cyc.period_label, requestBack },
     })
-    return NextResponse.json({ updated: true, status: 'open' })
+    return NextResponse.json({ updated: true, status: 'open', requestBack })
   }
 
   return NextResponse.json({ error: 'إجراءٌ غير معروف' }, { status: 400 })
