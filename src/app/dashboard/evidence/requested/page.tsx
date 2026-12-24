@@ -17,6 +17,7 @@ import { Loader2, Upload, Clock, AlertTriangle, CheckCircle2,
          FileQuestion, CornerUpLeft, Users, MinusCircle, X, Repeat } from 'lucide-react'
 import { toast } from '@/components/Toast'
 import { usePermissions } from '@/lib/PermissionsContext'
+import { emitRequestsChanged } from '@/lib/live-counts'
 
 type Req = {
   id: string; status: 'open' | 'in_review'
@@ -62,7 +63,9 @@ export default function RequestedPage() {
     setBusy(false)
     if (!r.ok) { toast(j.error || 'تعذّر التسجيل', 'error'); return }
     toast('سُجّل المبرّر — والدورة مقبولةٌ لا مهملة', 'success')
-    setSkipping(null); setWhy(''); await load()
+    /* والعدّادُ في الشريط اشتُقّ من هذه القائمة نفسِها — فيُعاد جلبُه معها،
+       وإلا بقي يُنذر بطلبٍ خرج من تحت يد صاحبه. */
+    setSkipping(null); setWhy(''); emitRequestsChanged(); await load()
   }
 
   const open     = rows.filter(r => r.status === 'open')

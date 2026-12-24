@@ -11,7 +11,7 @@ export type TPItem = {
 export type TPSection = { id: string; title: string; items: TPItem[] }
 
 export const GENERATED_AT = "2026-12-24"
-export const FILE_DONE = 280
+export const FILE_DONE = 281
 export const FILE_TOTAL = 455
 
 export const SECTIONS: TPSection[] = [
@@ -2458,10 +2458,10 @@ export const SECTIONS: TPSection[] = [
       },
       {
         "t": "✨ في «أدلة مطلوبة»: زرّ «لم تُنفَّذ — سجّل المبرّر» بجوار «ارفع الدليل»",
-        "d": "(ويظهر لدورات المهامّ وحدها لا للطلب اليدويّ).",
+        "d": "(ويظهر لدورات المهامّ وحدها لا للطلب اليدويّ). ✅ 2026-12-24 — الزرّان معاً على «متابعة الحصص الصفّية — أسبوع 2026-12-21»، و«ارفع الدليل» وحدَه على «دليل 2» و«دليل 3» وهما طلبان يدويّان. وشرطُه r.cycle — فالطلبُ اليدويّ لا دورةَ له، ولا معنى لمبرّرٍ على ما لم يُجدوَل.",
         "p": "",
         "s": "",
-        "done": false
+        "done": true
       },
       {
         "t": "🔒 المبرّر إلزاميّ — الزرّ معطَّل حتى يُكتب.",

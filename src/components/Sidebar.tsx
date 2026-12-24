@@ -3,13 +3,14 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { usePermissions } from '@/lib/PermissionsContext'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import {
   LayoutDashboard, ClipboardList, Map, CircleCheckBig,
   Users, ChartNoAxesColumn, CalendarDays, UserRound, Settings,
   Library, Contact, ChevronRight, ChevronLeft, Building2, Layers, LayoutGrid, FolderOpen, Award, HelpCircle, ShieldAlert, History, UsersRound, FileQuestion, Repeat, FlaskConical,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { REQUESTS_CHANGED } from '@/lib/live-counts'
 import Logo from './Logo'
 
 type NavItem = {
@@ -95,17 +96,25 @@ export default function Sidebar({ lang, collapsed: collapsedProp = false, onTogg
 
   /* ── كم دليلاً مطلوبٌ منّي؟ (3.1) ── */
   const [reqCount, setReqCount] = useState(0)
-  useEffect(() => {
+  const loadReqCount = useCallback(async () => {
     if (loading || (isGroupOwner && !isSuperAdmin)) { setReqCount(0); return }
-    ;(async () => {
-      try {
-        const res = await fetch('/api/evidence/requests?scope=mine')
-        if (!res.ok) { setReqCount(0); return }
-        const j = await res.json()
-        setReqCount((j.requests || []).filter((r: any) => r.status === 'open').length)
-      } catch { setReqCount(0) }
-    })()
-  }, [loading, isGroupOwner, isSuperAdmin, impersonating, impersonatedSchool, pathname])
+    try {
+      const res = await fetch('/api/evidence/requests?scope=mine')
+      if (!res.ok) { setReqCount(0); return }
+      const j = await res.json()
+      setReqCount((j.requests || []).filter((r: any) => r.status === 'open').length)
+    } catch { setReqCount(0) }
+  }, [loading, isGroupOwner, isSuperAdmin])
+
+  useEffect(() => { loadReqCount() },
+    [loadReqCount, impersonating, impersonatedSchool, pathname])
+
+  /* وكان الجلبُ معلَّقاً على تبدّل المسار وحده، فيبقى العدّادُ على رقمه
+     حين يتغيّر الطلبُ والمستخدمُ واقفٌ في مكانه — **فيُنذر بما زال**. */
+  useEffect(() => {
+    window.addEventListener(REQUESTS_CHANGED, loadReqCount)
+    return () => window.removeEventListener(REQUESTS_CHANGED, loadReqCount)
+  }, [loadReqCount])
 
   const visibleNav = NAV_ITEMS.filter(item => {
     /* مالك المجموعة (غير المشرف): نظرة المجموعة + ملفه الشخصي فقط
