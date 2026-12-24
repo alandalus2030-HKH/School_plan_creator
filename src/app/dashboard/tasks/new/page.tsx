@@ -228,7 +228,7 @@ function NewTaskForm() {
           recipientId: assignedUserId,
           senderId:    user?.id,
           type:        'task_assigned',
-          title:       `📋 تم تكليفك بمهمة جديدة: ${nameAr.trim()}`,
+          title:       `تم تكليفك بمهمة جديدة: ${nameAr.trim()}`,
           body:        description.trim() || undefined,
           link:        `/dashboard/tasks/${task.id}`,
         })
@@ -241,7 +241,7 @@ function NewTaskForm() {
           recipientId: m.id,
           senderId:    user?.id,
           type:        'task_assigned',
-          title:       `📋 مهمة جديدة لقسم ${deptForAssign}: ${nameAr.trim()}`,
+          title:       `مهمة جديدة لقسم ${deptForAssign}: ${nameAr.trim()}`,
           body:        description.trim() || undefined,
           link:        `/dashboard/tasks/${task.id}`,
         })))
@@ -253,7 +253,7 @@ function NewTaskForm() {
           recipientId: reviewerId,
           senderId:    user?.id,
           type:        'task_assigned',
-          title:       `🔍 تم تعيينك مقيّماً لمهمة جديدة: ${nameAr.trim()}`,
+          title:       `تم تعيينك مقيّماً لمهمة جديدة: ${nameAr.trim()}`,
           body:        description.trim() || undefined,
           link:        `/dashboard/tasks/${task.id}`,
         })

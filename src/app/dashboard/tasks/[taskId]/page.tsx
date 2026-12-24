@@ -660,7 +660,7 @@ export default function TaskPage() {
         recipientId: assignUserId,
         senderId:    user?.id,
         type:        'task_assigned',
-        title:       `📋 تم تعيينك على مهمة: ${taskName}`,
+        title:       `تم تعيينك على مهمة: ${taskName}`,
         link,
       })
     }
@@ -671,7 +671,7 @@ export default function TaskPage() {
         recipientId: assignReviewer,
         senderId:    user?.id,
         type:        'task_assigned',
-        title:       `🔍 تم تعيينك مقيّماً لمهمة: ${taskName}`,
+        title:       `تم تعيينك مقيّماً لمهمة: ${taskName}`,
         link,
       })
     }

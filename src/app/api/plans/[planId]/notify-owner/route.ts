@@ -40,7 +40,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ planId
 
   const { error } = await admin.from('notifications').insert({
     recipient_id: plan.owner_id, sender_id: auth.user.id, type: 'task_status_changed',
-    title: `🔔 تنبيه بخصوص خطتك: ${plan.name_ar}`,
+    title: `تنبيه بخصوص خطتك: ${plan.name_ar}`,
     body: 'يُرجى متابعة حالة خطتك ومهامها.',
     link: `/dashboard/plans/${plan.id}`, is_read: false, send_email: false,
   })

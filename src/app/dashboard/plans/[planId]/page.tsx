@@ -213,7 +213,7 @@ export default function PlanOverviewPage() {
     if (editOwner && editOwner !== prevOwner && editOwner !== userId) {
       await createNotification({
         recipientId: editOwner, senderId: userId, type: 'task_status_changed',
-        title: `📋 أصبحت صاحب خطة: ${editPlanName.trim()}`,
+        title: `أصبحت صاحب خطة: ${editPlanName.trim()}`,
         body: 'تم تعيينك مسؤولاً عن هذه الخطة — تابعها من لوحة التجميع.',
         link: `/dashboard/plans/${planId}`,
       })

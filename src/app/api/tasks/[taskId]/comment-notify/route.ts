@@ -80,7 +80,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ taskId
   const author = me.full_name_ar || 'مستخدم'
   const rows = ids.filter(id => allowed.has(id)).map(id => ({
     recipient_id: id, sender_id: userId, type: 'task_comment',
-    title: mentionedIds.has(id) ? `💬 ذكرك ${author} في تعليق` : `💬 علّق ${author} على مهمة: ${task.name_ar || ''}`,
+    title: mentionedIds.has(id) ? `ذكرك ${author} في تعليق` : `علّق ${author} على مهمة: ${task.name_ar || ''}`,
     body: snippet, link: `/dashboard/tasks/${taskId}`, is_read: false, send_email: false,
   }))
   if (rows.length > 0) await admin.from('notifications').insert(rows)

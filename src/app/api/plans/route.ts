@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     if (!(op?.notif_enabled === false || op?.notif_inapp === false)) {
       await ctx.admin.from('notifications').insert({
         recipient_id: ownerId, sender_id: auth.user.id, type: 'task_status_changed',
-        title: `📋 أصبحت صاحب خطة: ${name_ar}`,
+        title: `أصبحت صاحب خطة: ${name_ar}`,
         body: 'تم تعيينك مسؤولاً عن هذه الخطة — تابعها من لوحة التجميع.',
         link: `/dashboard/plans/${data.id}`, is_read: false, send_email: false,
       })

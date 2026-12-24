@@ -154,7 +154,7 @@ export default function QuickAddTask() {
       const members = people.filter(p => p.department === planDept && p.id !== userId)
       members.forEach(m => createNotification({
         recipientId: m.id, senderId: userId, type: 'task_assigned',
-        title: `📋 مهمة جديدة لقسم ${planDept}: ${name.trim()}`, body: name.trim(), link,
+        title: `مهمة جديدة لقسم ${planDept}: ${name.trim()}`, body: name.trim(), link,
       }))
     } else if (assignedTo && assignedTo !== userId) {
       createNotification({

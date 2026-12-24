@@ -89,7 +89,7 @@ export async function GET(req: Request) {
         .filter(([oid]) => ownerAllowed.has(oid))
         .map(([oid, count]) => ({
           recipient_id: oid, type: 'task_overdue',
-          title: '📋 ملخّص خططك: مهام متأخرة',
+          title: 'ملخّص خططك: مهام متأخرة',
           /* تمييزُ العدد — جملةٌ تُخاطِب إنساناً لا وسمَ إحصاء (2026-12-24) */
           body: `لديك ${arCount(count, {
             one:  'مهمّةٌ واحدةٌ متأخّرة',

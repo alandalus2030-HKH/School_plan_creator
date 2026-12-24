@@ -246,7 +246,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ evide
         .filter((p: any) => p.notif_enabled !== false && p.notif_inapp !== false).map((p: any) => p.id))
       const rows = ids.filter(id => allowed.has(id)).map(id => ({
         recipient_id: id, sender_id: sender, type: 'task_status_changed',
-        title: `↩️ رُفض دليل على مهمة: ${t?.name_ar || ''}`,
+        title: `رُفض دليل على مهمة: ${t?.name_ar || ''}`,
         body: detail, link: `/dashboard/tasks/${ev.task_id}`, is_read: false, send_email: false,
       }))
       if (rows.length > 0) await admin.from('notifications').insert(rows)
