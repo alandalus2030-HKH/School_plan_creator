@@ -7,6 +7,7 @@ import { FolderOpen, Loader2, Paperclip, BadgeCheck, AlertTriangle, Search, List
   Upload, CheckCircle2, XCircle, RotateCcw, PencilLine, Target, Fingerprint, Undo2, EyeOff, LayoutGrid,
   UsersRound, Trash2 } from 'lucide-react'
 import NoAccess from '@/components/NoAccess'
+import AnchorPicker, { AnchorChips, type AnchorView } from '@/components/AnchorPicker'
 import { EVIDENCE_EVENTS, FIELD_LABELS, type EvidenceEvent } from '@/lib/evidenceLog'
 import { academicYearOptions } from '@/lib/dates'
 import { usePermissions } from '@/lib/PermissionsContext'
@@ -35,6 +36,9 @@ type Ev = {
   /* المخرجان — يُحسبان في الخادم ويصلان محسوبين (3.3) */
   canWithdraw?: boolean
   canPurge?: boolean
+  /* حقُّ الإسناد — يُحسب في الخادم بالصلاحية وعضويّة الفريق المالك (3.3)
+     فلا يُعرض بابٌ يردّه المنفذ بـ403 */
+  canAnchor?: boolean
 }
 type Std = { code: string | null; name: string; plan: string; department: string | null; total: number; covered: number; without: { id: string; name_ar: string }[] }
 
@@ -99,6 +103,43 @@ export default function EvidenceLockerPage() {
   const [fFrom, setFFrom] = useState('')
   const [fTo, setFTo] = useState('')
   const [exporting, setExporting] = useState(false)
+
+  /* المراسي تُقرأ من المنفذ الذي يكتبها — لا من حمولة الخزانة:
+     مصدرٌ واحد، وفيه هويّةُ الصفّ التي يُحذف بها (عطل 21). */
+  const loadAnchors = async (id: string) => {
+    setAnchorList(null)
+    const res = await fetch(`/api/evidence/${id}/anchors`)
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) { toast(j.error || 'تعذّر جلب المراسي', 'error'); setAnchorList([]); return }
+    setAnchorList((j.anchors || []).map((a: any) => ({
+      anchorId: a.id, nodeId: a.nodeId, code: a.code, name: a.name,
+      level: a.level, kind: a.kind, confirmStatus: a.confirm_status,
+    })))
+  }
+
+  const openAnchors = (e: Ev) => {
+    setAnchorOf(e); setAnchorWhy(''); setAnchorList(null)
+    loadAnchors(e.id)
+  }
+
+  const dropAnchorRow = async (a: AnchorView) => {
+    if (!anchorOf) return
+    if (anchorOf.status === 'accepted' && !anchorWhy.trim()) {
+      toast('الدليل مقبول — حذف إسناده يلزمه سببٌ مكتوب (3.3)', 'error'); return
+    }
+    setAnchorDrop(a.anchorId)
+    const res = await fetch(`/api/evidence/${anchorOf.id}/anchors`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anchorId: a.anchorId, reason: anchorWhy.trim() }),
+    })
+    const j = await res.json().catch(() => ({}))
+    setAnchorDrop(null)
+    /* حارسُ «لا يُحذف آخر إسناد» (088) رسالتُه تصل كما هي */
+    if (!res.ok) { toast(j.error || 'تعذّر حذف الإسناد', 'error'); return }
+    toast('حُذف الإسناد', 'success')
+    await loadAnchors(anchorOf.id)
+    await load()
+  }
 
   const load = async () => {
     const res = await fetch('/api/evidence-locker')
@@ -278,6 +319,14 @@ export default function EvidenceLockerPage() {
      والحقُّ محسوبٌ في الخادم (`canWithdraw` / `canPurge`) — وهنا عرضُه
      وحده، والحارسُ الحقيقيّ في المنفذ. */
   const [drop,     setDrop]     = useState<Ev | null>(null)
+  /* ── مُنتقي المراسي في الخزانة (3.3 · صفّ العطل 23) ──
+     المنفذُ يحرس «التعديل بعد القبول يُسجَّل: من · متى · لماذا» منذ بُني،
+     وبطاقةُ الفرز كانت الشاشةَ الوحيدةَ التي تبلغه وطابورُها pending وحده
+     — فقدرةٌ بلا باب. والسببُ حقلٌ واحدٌ هنا تشرب منه الإضافةُ والحذف. */
+  const [anchorOf,  setAnchorOf]  = useState<Ev | null>(null)
+  const [anchorList, setAnchorList] = useState<AnchorView[] | null>(null)
+  const [anchorWhy, setAnchorWhy] = useState('')
+  const [anchorDrop, setAnchorDrop] = useState<string | null>(null)
   const [dropWhy,  setDropWhy]  = useState('')
   const [dropping, setDropping] = useState(false)
   const dropIsPurge = !!drop && !drop.canWithdraw
@@ -512,14 +561,30 @@ export default function EvidenceLockerPage() {
                             <span>معيار {e.standard.code}</span>
                           </span>
                         : <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-400" title="غير مرتبط بمعيار">بلا معيار</span>}
+                      {/* ── الشارةُ بابٌ لا خبر (3.3) ──
+                          واللونُ `orange` لا `amber`: كتلةُ @theme تطوي amber في
+                          العنابي فيُرسَم التحذيرُ بلون الشارات كلّها (صفّ العطل 28).
+                          والفعلُ يُرى دائماً — لا على تحويم. */}
                       {!e.hasAnchor && (
-                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100"
-                          title={e.looseAnchor
-                            ? 'مرساته عند معيارٍ رئيس أو جانب — ومصفوفة التغطية تقرأ المعيار الفرعي والمؤشّر وحدهما، فلا يغطّي شيئاً حتى يُسنَد أدقّ'
-                            : 'لم يُسنَد إلى بند في الإطار بمعرّفه الثابت — فلا يدخل تغطية الاعتماد'}>
+                        <button type="button" disabled={!e.canAnchor}
+                          onClick={() => openAnchors(e)}
+                          className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 enabled:hover:border-orange-400 disabled:cursor-default"
+                          title={(e.looseAnchor
+                            ? 'لا يغطّي شيئاً — مرساته فوق المعيار الفرعي.'
+                            : 'لم يُسنَد إلى بند في الإطار — فلا يدخل التغطية.')
+                            + (e.canAnchor ? ' انقر لتحدّد ما يغطّيه' : ' والإسنادُ لفريقه المالك')}>
                           <span className="inline-flex"><AlertTriangle size={11} /></span>
                           <span>{e.looseAnchor ? 'مرساة رخوة' : 'بلا مرساة'}</span>
-                        </span>
+                        </button>
+                      )}
+                      {/* وعلى المرسَى السليم بابٌ أصغر — فـ3.3 تُجيز التعديل بعد
+                          القبول بسببٍ مكتوب، لا للمعطوب وحده */}
+                      {e.hasAnchor && e.canAnchor && (
+                        <button type="button" onClick={() => openAnchors(e)}
+                          title="حدِّد ما يغطّيه — أو عدِّل إسناده"
+                          className="inline-flex items-center justify-center w-5 h-5 rounded-full text-slate-400 hover:text-violet-700 hover:bg-violet-50">
+                          <span className="inline-flex"><Target size={12} /></span>
+                        </button>
                       )}
                       {e.anchors.length > 1 && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100"
@@ -796,6 +861,55 @@ export default function EvidenceLockerPage() {
               <button onClick={() => setRefine(null)} disabled={refining}
                 className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm">إلغاء</button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* ════ مُنتقي المراسي — «حدِّد ما يغطّيه» (3.3) ════
+          البابُ الذي كان ينقص: المنفذُ يحرس السببَ بعد القبول ولا شاشةَ تبلغه */}
+      {anchorOf && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+             onClick={() => setAnchorOf(null)}>
+          <div onClick={ev => ev.stopPropagation()}
+               className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-3 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-start gap-2">
+              <span className="inline-flex text-violet-600 mt-0.5"><Target size={18} /></span>
+              <div className="min-w-0">
+                <p className="font-bold text-slate-800 text-sm">حدِّد ما يغطّيه</p>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  «{anchorOf.name}»
+                  {anchorOf.code ? <> — هويّته <span className="font-mono">{anchorOf.code}</span></> : null}
+                  {anchorOf.status === 'accepted'
+                    ? <> · <strong>معتمد</strong> — فتعديلُ إسناده يُسجَّل بسببه (3.3).</>
+                    : null}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-bold text-slate-600 mb-1.5">المراسي القائمة</p>
+              {anchorList === null
+                ? <p className="text-xs text-slate-400">جارٍ الجلب…</p>
+                : anchorList.length
+                  ? <AnchorChips anchors={anchorList} onDrop={dropAnchorRow} dropping={anchorDrop} />
+                  : <p className="text-xs text-slate-500">بلا مرساة — ودليلٌ بلا مرساة دليلٌ تائه.</p>}
+            </div>
+
+            {anchorOf.status === 'accepted' && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  سببُ التعديل <span className="text-rose-600">*</span>
+                </label>
+                <input value={anchorWhy} onChange={e => setAnchorWhy(e.target.value.slice(0, 300))}
+                  placeholder="مثال: المرساةُ كانت عند المعيار الرئيس فلا تغطّي مؤشّراً"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                <p className="text-[10px] text-slate-500 mt-1">يُحفظ في سجلّ التدقيق مع اسمك وتاريخه — إضافةً كان أو حذفاً.</p>
+              </div>
+            )}
+
+            <AnchorPicker evidenceId={anchorOf.id} status={anchorOf.status}
+              reason={anchorWhy} onReasonChange={setAnchorWhy}
+              onSaved={async () => { await loadAnchors(anchorOf.id); await load() }}
+              onCancel={() => setAnchorOf(null)} />
           </div>
         </div>
       )}

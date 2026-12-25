@@ -108,6 +108,16 @@ export async function GET() {
   /* حقُّ الإخراج يُحسب في الخادم ويُرسَل محسوباً — فلا يُعيد المتصفّح
      بناء القاعدة ولا يشيخ عنها (وهي عينُ «اشتقّ القيمة من مصدرها»). */
   const canPurgeAny = me.is_super_admin || perms.includes('all') || perms.includes('purge_evidence')
+  /* ── حقُّ الإسناد (3.3) ──
+     المنفذ `anchors` يشترط `triage_evidence` **وعضويّةَ الفريق المالك**،
+     ومن سواه `judge_any_queue` (102). والخزانةُ تُعرض لكلّ من يملك
+     `view_evidence` — فلو ظهر الزرُّ للجميع لانفتح بابٌ على 403.
+     ويُفحَص بـ`can(...)` لا بقائمة أدوارٍ منسوخة. */
+  const canTriage  = me.is_super_admin || perms.includes('all') || perms.includes('triage_evidence')
+  const anyQueue   = me.is_super_admin || perms.includes('all') || perms.includes('judge_any_queue')
+  const { data: myTeams } = await admin.from('focus_team_members')
+    .select('team_id').eq('profile_id', auth.user.id)
+  const myTeamIds = new Set((myTeams || []).map((m: any) => m.team_id))
   const evidenceIds = evidence.map((e: any) => e.id)
 
   /* المراسي في الإطار + الفرق المالكة */
@@ -206,6 +216,9 @@ export async function GET() {
       canWithdraw: e.uploaded_by === auth.user.id
                 && (e.reviewed_by === null || e.reviewed_by === auth.user.id),
       canPurge: canPurgeAny && e.status !== 'accepted',
+      /* دليلٌ بلا فريقٍ مالك لا حارسَ ملكيّةٍ عليه — وحارسٌ شرطُه وجودُ
+         قيمةٍ ليس حارساً حيث تغيب. وهو صوابٌ هنا: لا فريقَ تُنتزع منه. */
+      canAnchor: canTriage && (!e.owner_team_id || anyQueue || myTeamIds.has(e.owner_team_id)),
       team: team ? { name: team.name_ar, standard: team.standard_code } : null,
     }
   })

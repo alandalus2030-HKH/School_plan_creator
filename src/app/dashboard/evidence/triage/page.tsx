@@ -16,10 +16,9 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { Loader2, ShieldCheck, AlertTriangle, Check, X, SkipForward, SkipBack, Users, Keyboard,
   FileText, ExternalLink, Clock, Inbox, Plus, Lock } from 'lucide-react'
-import { fetchFrameworkLevel, fetchSubStandards, type AspectLabels, type FrameworkNode } from '@/lib/framework'
 import { academicYearOptions, currentAcademicYear, inTransitionWindow } from '@/lib/dates'
 import { BLOCKER_YEAR } from '@/lib/evidence-guards'
-import SubStandardOptions, { ChosenSubStandard } from '@/components/SubStandardOptions'
+import AnchorPicker, { AnchorChips, type AnchorView } from '@/components/AnchorPicker'
 import NoAccess from '@/components/NoAccess'
 import { toast } from '@/components/Toast'
 
@@ -56,15 +55,9 @@ export default function TriagePage() {
   const [mineOnly, setMineOnly] = useState(false)
   const [busy,    setBusy]    = useState(false)
   const [rejecting, setRejecting] = useState(false)
-  /* «حدِّد ما يغطّيه» (3.3) ووسم الدوام (3.5) */
+  /* «حدِّد ما يغطّيه» (3.3) ووسم الدوام (3.5) — والمُنتقي في
+     `components/AnchorPicker` مصدراً واحداً مع الخزانة. */
   const [anchoring,  setAnchoring]  = useState(false)
-  const [subCode,    setSubCode]    = useState('')
-  const [subs,       setSubs]       = useState<FrameworkNode[]>([])
-  const [aspects,    setAspects]    = useState<AspectLabels>(new Map())
-  const [inds,       setInds]       = useState<FrameworkNode[]>([])
-  const [picked,     setPicked]     = useState<string[]>([])
-  const [whole,      setWhole]      = useState(false)
-  const [anchorBusy, setAnchorBusy] = useState(false)
   const [permanent,  setPermanent]  = useState(false)
   /* عدّاد الإسناد الوارد — ليُرى الطابور الثاني ولا يُنسى (3.2) */
   const [incoming,   setIncoming]   = useState(0)
@@ -167,44 +160,7 @@ export default function TriagePage() {
     setIdx(i => Math.min(i, Math.max(queue.length - 2, 0)))
   }, [cur, busy, queue.length, permanent])
 
-  /* المعايير الفرعية تُجلب مرّةً عند أوّل فتح — 76 بنداً تكفيها رحلة */
-  const openAnchor = async () => {
-    setAnchoring(true); setPicked([]); setWhole(false)
-    if (!subs.length) {
-      const fw = await fetchSubStandards()
-      setSubs(fw.subs); setAspects(fw.aspects)
-    }
-  }
-  useEffect(() => {
-    if (!subCode) { setInds([]); return }
-    fetchFrameworkLevel(4, subCode).then(setInds)
-    setPicked([])
-  }, [subCode])
-
-  const saveAnchor = async () => {
-    if (!cur || !subCode) return
-    setAnchorBusy(true)
-    const res = await fetch(`/api/evidence/${cur.id}/anchors`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subCode, whole, indicatorIds: picked }),
-    })
-    const j = await res.json().catch(() => ({}))
-    setAnchorBusy(false)
-    if (!res.ok) { toast(j.error || 'تعذّر الإسناد', 'error'); return }
-    /* العددُ من القاعدة لا من الطلب — ولا يُقال «أُسند» لِما لم يُكتب */
-    const added = j.added || 0, changed = j.changed || 0
-    if (!added && !changed) {
-      toast('لا جديد — الإسناد قائمٌ على حاله', 'info')
-    } else {
-      const what = [added ? `أُسند (${added})` : '', changed ? `بُدِّل نوعُه (${changed})` : '']
-        .filter(Boolean).join(' · ')
-      toast(j.incoming ? `${what} — وينتظر تأكيد فريقه المالك` : what, 'success')
-    }
-    setAnchoring(false); setSubCode(''); setPicked([]); setWhole(false)
-    await load()
-  }
-
-  const dropAnchor = async (a: Anchor) => {
+  const dropAnchor = async (a: AnchorView) => {
     if (!cur) return
     const res = await fetch(`/api/evidence/${cur.id}/anchors`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -367,47 +323,17 @@ export default function TriagePage() {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <p className="text-xs font-bold text-slate-600">ما يغطّيه</p>
-                  <button onClick={() => openAnchor()} disabled={busy}
+                  <button onClick={() => setAnchoring(true)} disabled={busy}
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-lg hover:bg-violet-100">
                     <span className="inline-flex"><Plus size={12} /></span>
                     <span>حدِّد ما يغطّيه</span>
                   </button>
                 </div>
                 {cur.anchors.length ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {cur.anchors.map(a => {
-                      /* المخصوص أخضر · الضمنيّ بلونٍ مختلف كما تنصّ 3.3 ·
-                         والوارد بانتظار تأكيد فريقه فلا يُحتسب (3.2) */
-                      const pend = a.confirm_status !== 'confirmed'
-                      /* ── ما يُعرَض ولا يُحتسب يُقال إنه كذلك ──
-                         خليّةُ المؤشّر في المصفوفة تقرأ المخصوصَ على **المؤشّر**
-                         (المستوى 4) والضمنيَّ على **معياره الفرعي** (المستوى 3)
-                         ولا تقرأ سواهما. فمرساةُ الدخول المخصوصة على معيارٍ فرعيّ
-                         — ومثلُها المرساةُ الفضفاضة على معيارٍ رئيسٍ أو جانب —
-                         **موضعٌ لا دعوى تغطية**: منها يُشتقّ الفريقُ المالك (3.2)
-                         ولا ترفع نسبةً. وكانت تُعرَض خضراءَ كالمحسوبة سواءً،
-                         فتقول البطاقةُ «يغطّي» وتقول المصفوفةُ غيرَه — وتناقضُ
-                         شاشتين أخفى من عطبٍ ظاهر. */
-                      const inert = !pend && !(a.level === 4 || (a.level === 3 && a.kind === 'implicit'))
-                      const cls  = pend ? 'bg-slate-50 border-slate-200 text-slate-500'
-                                 : inert ? 'bg-slate-50 border-slate-300 border-dashed text-slate-600'
-                                 : a.kind === 'implicit' ? 'bg-sky-50 border-sky-200 text-sky-800'
-                                 : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      return (
-                        <span key={a.id} className={`group text-xs px-2 py-1 rounded-lg border ${cls}`}>
-                          <span className="font-mono ms-1">{a.code}</span>
-                          <span>{a.name.slice(0, 44)}</span>
-                          {a.kind === 'implicit' && <span className="ms-1 text-[10px]">· كامل المعيار</span>}
-                          {inert && <span className="ms-1 text-[10px]">· موضعٌ لا تغطية</span>}
-                          {pend && <span className="ms-1 text-[10px]">· بانتظار تأكيد فريقه</span>}
-                          <button onClick={() => dropAnchor(a)} title="احذف هذه المرساة"
-                            className="ms-1 opacity-40 hover:opacity-100 align-middle">
-                            <X size={11} />
-                          </button>
-                        </span>
-                      )
-                    })}
-                  </div>
+                  <AnchorChips anchors={cur.anchors.map(a => ({
+                    anchorId: a.anchorId, nodeId: a.id, code: a.code, name: a.name,
+                    level: a.level, kind: a.kind, confirmStatus: a.confirm_status,
+                  }))} onDrop={dropAnchor} />
                 ) : (
                   <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
                     بلا مرساة — ودليلٌ بلا مرساة دليلٌ تائه. اضغط «حدِّد ما يغطّيه» قبل القبول.
@@ -415,44 +341,10 @@ export default function TriagePage() {
                 )}
 
                 {anchoring && (
-                  <div className="mt-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2">
-                    <p className="text-[11px] text-violet-800 leading-relaxed">
-                      <strong>حدِّد ما يغطّيه</strong> — مؤشّراتٍ بعينها، أو المعيار الفرعي كاملاً
-                      (تُسجَّل <strong>تغطيةً ضمنية</strong>).
-                    </p>
-                    <select value={subCode} onChange={e => { setSubCode(e.target.value); setWhole(false) }}
-                      className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm">
-                      <option value="">— اختر المعيار الفرعي —</option>
-                      <SubStandardOptions subs={subs} aspects={aspects} by="code" />
-                    </select>
-                    <ChosenSubStandard sub={subs.find(x => x.code === subCode)} />
-
-                    {!!subCode && (
-                      <>
-                        <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                          <input type="checkbox" checked={whole} className="mt-0.5"
-                            onChange={e => { setWhole(e.target.checked); if (e.target.checked) setPicked([]) }} />
-                          <span>يغطّي المعيار الفرعي <strong>كاملاً</strong> — تغطية ضمنية في كل مؤشراته</span>
-                        </label>
-
-                        {!whole && inds.map(i => (
-                          <label key={i.id} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                            <input type="checkbox" checked={picked.includes(i.id)} className="mt-0.5"
-                              onChange={e => setPicked(p => e.target.checked ? [...p, i.id] : p.filter(x => x !== i.id))} />
-                            <span><span className="font-mono text-slate-500 ms-1">{i.code}</span>{i.name_ar}</span>
-                          </label>
-                        ))}
-                      </>
-                    )}
-
-                    <div className="flex gap-2 pt-0.5">
-                      <button onClick={saveAnchor} disabled={anchorBusy || !subCode || (!whole && !picked.length)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-violet-600 px-3 py-1.5 rounded-lg disabled:opacity-40">
-                        <span className="inline-flex">{anchorBusy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}</span>
-                        <span>أسنِد</span>
-                      </button>
-                      <button onClick={() => setAnchoring(false)} className="text-[11px] text-slate-500 px-2">إلغاء</button>
-                    </div>
+                  <div className="mt-2">
+                    <AnchorPicker evidenceId={cur.id} status={cur.status}
+                      onSaved={async () => { setAnchoring(false); await load() }}
+                      onCancel={() => setAnchoring(false)} />
                   </div>
                 )}
               </div>
