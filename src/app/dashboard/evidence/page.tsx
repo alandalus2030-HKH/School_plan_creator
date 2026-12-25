@@ -873,7 +873,7 @@ export default function EvidenceLockerPage() {
                className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-5 space-y-3 max-h-[85vh] overflow-y-auto">
             <div className="flex items-start gap-2">
               <span className="inline-flex text-violet-600 mt-0.5"><Target size={18} /></span>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="font-bold text-slate-800 text-sm">حدِّد ما يغطّيه</p>
                 <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                   «{anchorOf.name}»
@@ -883,6 +883,12 @@ export default function EvidenceLockerPage() {
                     : null}
                 </p>
               </div>
+              {/* مخرجٌ مُعلَن: النافذةُ تبقى مفتوحةً بعد الحفظ لأنّ 3.3 تُجيز
+                  مراسيَ متعدّدة — فيلزمها بابُ خروجٍ لا يُقرأ نقضاً لما حُفظ */}
+              <button type="button" onClick={() => setAnchorOf(null)} title="إغلاق"
+                className="shrink-0 text-slate-400 hover:text-slate-700">
+                <span className="inline-flex"><X size={16} /></span>
+              </button>
             </div>
 
             <div>
@@ -907,7 +913,7 @@ export default function EvidenceLockerPage() {
             )}
 
             <AnchorPicker evidenceId={anchorOf.id} status={anchorOf.status}
-              reason={anchorWhy} onReasonChange={setAnchorWhy}
+              reason={anchorWhy} onReasonChange={setAnchorWhy} cancelLabel="إغلاق"
               onSaved={async () => { await loadAnchors(anchorOf.id); await load() }}
               onCancel={() => setAnchorOf(null)} />
           </div>

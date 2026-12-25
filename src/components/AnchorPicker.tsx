@@ -80,7 +80,7 @@ export function AnchorChips({ anchors, onDrop, dropping }: {
 }
 
 export default function AnchorPicker({ evidenceId, status, onSaved, onCancel,
-  reason: outerReason, onReasonChange }: {
+  reason: outerReason, onReasonChange, cancelLabel = 'إلغاء' }: {
   evidenceId: string
   /** حالةُ الدليل — المقبولُ يلزمه سببٌ مكتوب (3.3) */
   status: string
@@ -90,6 +90,9 @@ export default function AnchorPicker({ evidenceId, status, onSaved, onCancel,
    *  (إضافةُ مرساةٍ وحذفُها في الخزانة) — فحقلٌ واحدٌ لا حقلان. */
   reason?: string
   onReasonChange?: (v: string) => void
+  /** لفظُ زرّ الخروج — «إلغاء» في بطاقة الفرز، و«إغلاق» داخل نافذةٍ:
+   *  فزرٌّ اسمُه «إلغاء» يُخرَج به بعد حفظٍ ناجح يُوهم أنّه نقضٌ لما حُفظ. */
+  cancelLabel?: string
 }) {
   const [subs,    setSubs]    = useState<FrameworkNode[]>([])
   const [aspects, setAspects] = useState<AspectLabels>(new Map())
@@ -197,7 +200,7 @@ export default function AnchorPicker({ evidenceId, status, onSaved, onCancel,
           <span className="inline-flex">{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}</span>
           <span>أسنِد</span>
         </button>
-        <button onClick={onCancel} className="text-[11px] text-slate-500 px-2">إلغاء</button>
+        <button onClick={onCancel} className="text-[11px] text-slate-500 px-2">{cancelLabel}</button>
       </div>
     </div>
   )
